@@ -8,8 +8,10 @@ import threading
 import webbrowser
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / 'scripts'))
+from paths import asset_path, data_root, is_bundled
+ROOT = data_root()
+if not is_bundled():
+    sys.path.insert(0, str(ROOT / 'scripts'))
 
 
 def main():
@@ -97,6 +99,8 @@ def main():
         button('Continue →', ask_first_time)
 
     def has_setup():
+        if is_bundled():
+            return True  # Python and all needed packages are inside the executable.
         try:
             import json
             marker = runtime_home() / 'setup-complete.json'
@@ -113,7 +117,9 @@ def main():
         heading('First-time setup', 'Is this your first time using Streaming Platform on this computer?')
         for text, value in [('Yes, help me set things up', 'yes'), ('No, I have used it before', 'no')]:
             ttk.Radiobutton(host, text=text, value=value, variable=first_time).pack(anchor='w', pady=7)
-        if has_setup():
+        if is_bundled():
+            label('Everything is already included: no Python or extra packages to install!', 'Small.TLabel')
+        elif has_setup():
             label('Good news! Setup was already completed here. You can continue without downloading anything.', 'Small.TLabel')
         button('Continue →', setup_step)
         button('← Back', first_step)
@@ -231,8 +237,8 @@ def main():
         active['busy'] = True
         def background():
             try:
-                current = (ROOT / 'scripts' / 'version.txt').read_text(encoding='utf-8').strip()
-                latest = updater.latest_tag()
+                current = asset_path('scripts/version.txt').read_text(encoding='utf-8').strip()
+                latest = updater.latest_release_tag() if is_bundled() else updater.latest_tag()
                 error = None
             except Exception as exc:
                 latest, current, error = None, None, str(exc)
@@ -250,6 +256,15 @@ def main():
         threading.Thread(target=background, daemon=True).start()
 
     def run_update(tag):
+        if is_bundled():
+            from urllib.parse import quote
+            url = f'https://github.com/{updater.REPO}/releases/tag/{quote(tag, safe="")}'
+            webbrowser.open(url)
+            messagebox.showinfo('Get the new app',
+                'The release page has opened in your browser. Download the package for your computer, '
+                'close Streaming Platform, and replace the old app. Keep Movies, TV-Shows and online.json.\n\n'
+                'The current app remains usable until you replace it.')
+            return
         heading('Installing update', 'Downloading the new version from GitHub…')
         active['busy'] = True
         def background():

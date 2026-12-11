@@ -7,3 +7,8 @@ Movies/*
 !Movies/PLACE-YOUR-VIDEOS-HERE.txt
 TV-Shows/*
 !TV-Shows/PLACE-YOUR-VIDEOS-HERE.txt
+
+build/
+dist/
+packages/
+*.spec

@@ -20,7 +20,8 @@ try:
 except ImportError:
     RICH_CONSOLE = None
 
-ROOT = Path(__file__).resolve().parent.parent
+from paths import data_root
+ROOT = data_root()
 LOCAL_URL = f"http://127.0.0.1:{PORT}"
 
 

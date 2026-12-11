@@ -14,8 +14,9 @@ import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-REQUIREMENTS = ROOT / "scripts" / "requirements.txt"
+from paths import data_root, asset_path
+ROOT = data_root()
+REQUIREMENTS = asset_path("scripts/requirements.txt")
 SETUP_VERSION = "1"
 
 

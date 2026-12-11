@@ -19,19 +19,20 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+from paths import data_root, asset_path
+ROOT = data_root()
 REPO = "AleCrocetta/Streaming-Platform"
 API = f"https://api.github.com/repos/{REPO}"
-VERSION_FILE = ROOT / "scripts" / "version.txt"
+VERSION_FILE = asset_path("scripts/version.txt")
 APP_FILES = frozenset({
     "Start-Windows.bat", "Start-macOS.command", "README.md", "README.txt",
     "scripts/Start-Linux.sh", "scripts/Update-Dependencies-Windows.bat",
     "scripts/Update-Dependencies-macOS.command", "scripts/bootstrap.py",
     "scripts/index.html", "scripts/launcher.py", "scripts/server.py",
-    "scripts/welcome.py", "scripts/requirements.txt", "scripts/updater.py",
+    "scripts/welcome.py", "scripts/paths.py", "scripts/requirements.txt", "scripts/updater.py",
     "scripts/version.txt",
 })
-REQUIRED_FILES = {"scripts/welcome.py", "scripts/bootstrap.py", "scripts/index.html", "scripts/launcher.py", "scripts/server.py", "scripts/updater.py", "scripts/version.txt"}
+REQUIRED_FILES = {"scripts/welcome.py", "scripts/paths.py", "scripts/bootstrap.py", "scripts/index.html", "scripts/launcher.py", "scripts/server.py", "scripts/updater.py", "scripts/version.txt"}
 MAX_ARCHIVE_BYTES = 30 * 1024 * 1024
 MAX_TOTAL_BYTES = 60 * 1024 * 1024
 
@@ -79,6 +80,13 @@ def latest_tag():
         if len(batch) < 100:
             break
     return max(tags, key=lambda x: version_parts(x) + (0,) * (8 - len(version_parts(x))), default=None)
+
+
+def latest_release_tag():
+    """Detect published binary releases, not source-only tags, for packaged apps."""
+    payload = json.loads(request_bytes(f"{API}/releases/latest", limit=1_000_000).decode("utf-8"))
+    tag = payload.get("tag_name") if isinstance(payload, dict) else None
+    return tag if isinstance(tag, str) and version_parts(tag) is not None else None
 
 
 def source_files_from_zip(data, tag):
