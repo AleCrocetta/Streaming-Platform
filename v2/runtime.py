@@ -1,6 +1,6 @@
 """Safe Jellyfin lifecycle planning for a portable external drive.
 
-Experimental: does not configure accounts, media libraries or FFmpeg.
+Experimental: does not configure accounts or media libraries.
 """
 import json
 import os
@@ -21,6 +21,7 @@ class LaunchPlan:
     args: tuple
     cwd: Path
     profile: Path
+    ffmpeg: Path
 
 
 def find_server(layout, target):
@@ -42,17 +43,42 @@ def find_server(layout, target):
     return matches[0]
 
 
+def find_ffmpeg(layout, target):
+    base = layout.runtime(target, "FFmpeg")
+    if not base.is_dir() or not base.resolve().is_relative_to(layout.root.resolve()):
+        raise DriveError("Portable FFmpeg bundle not available")
+    try:
+        receipt = json.loads((base / RECEIPT).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise DriveError("Unverified FFmpeg runtime: missing component receipt") from exc
+    if not isinstance(receipt, dict) or (
+        receipt.get("component"), receipt.get("target"), receipt.get("status")
+    ) != ("FFmpeg", target, "staged-not-tested"):
+        raise DriveError("FFmpeg runtime receipt does not match target")
+    suffix = ".exe" if target.startswith("windows") else ""
+    matches = [p for p in base.rglob("ffmpeg" + suffix)
+               if p.is_file() and p.resolve().is_relative_to(base.resolve())]
+    if len(matches) != 1:
+        raise DriveError("Expected one portable FFmpeg executable; found %d" % len(matches))
+    encoder = matches[0]
+    probe = encoder.with_name("ffprobe" + suffix)
+    if not probe.is_file() or not probe.resolve().is_relative_to(base.resolve()):
+        raise DriveError("Portable FFprobe missing beside FFmpeg")
+    return encoder.resolve()
+
+
 def create_plan(layout, target, device_id):
     if read_manifest(layout).get("layout_version") != 1:
         raise DriveError("Unsupported drive layout")
     executable = find_server(layout, target)
+    ffmpeg = find_ffmpeg(layout, target)
     profile = allocate_profile(layout, target, device_id)
     if not profile.resolve().is_relative_to(layout.root.resolve()):
         raise DriveError("Profile must reside on the external drive")
     args = (str(executable), "--datadir", str(profile / "data"),
             "--configdir", str(profile / "config"), "--cachedir", str(profile / "cache"),
-            "--logdir", str(profile / "logs"))
-    return LaunchPlan(executable, args, executable.parent, profile)
+            "--logdir", str(profile / "logs"), "--ffmpeg", str(ffmpeg))
+    return LaunchPlan(executable, args, executable.parent, profile, ffmpeg)
 
 
 def check_local_server(timeout=1.5):

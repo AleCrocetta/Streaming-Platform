@@ -2,11 +2,31 @@
 import argparse
 import socket
 import subprocess
+import time
 from pathlib import Path
 
 from .gift_builder import install_artifact, load_artifacts
 from .portable import DriveError, prepare_drive, preflight, target_for
 from .runtime import ManagedServer, check_local_server, create_plan
+
+
+def wait_for_full_startup(server, plan, timeout=120):
+    """The setup HTTP server can answer before core initialization completes."""
+    deadline = time.monotonic() + timeout
+    expected = str(plan.ffmpeg).casefold()
+    while time.monotonic() < deadline:
+        if server.process.poll() is not None:
+            raise DriveError("Jellyfin exited during full startup")
+        logs = "\n".join(p.read_text(encoding="utf-8", errors="replace")
+                         for p in (plan.profile / "logs").glob("*.log"))
+        encoder_confirmed = any(
+            'ffmpeg: "' in line.casefold() and expected in line.casefold()
+            for line in logs.splitlines())
+        if encoder_confirmed and "Core startup complete" in logs and check_local_server():
+            if server.process.poll() is None:
+                return
+        time.sleep(0.5)
+    raise DriveError("Full startup or use of portable FFmpeg not confirmed in logs")
 
 
 def smoke(root, expected_target):
@@ -43,8 +63,8 @@ def smoke(root, expected_target):
     server = ManagedServer(plan)
     try:
         server.start()
-        server.wait_ready(timeout=120)
-        print("Jellyfin local health endpoint ready", flush=True)
+        wait_for_full_startup(server, plan, timeout=180)
+        print("Jellyfin core startup and portable FFmpeg confirmed", flush=True)
     finally:
         server.stop()
         for log in sorted((plan.profile / "logs").glob("*.log")):
