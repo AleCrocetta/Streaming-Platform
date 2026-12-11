@@ -17,7 +17,7 @@ class PathTests(unittest.TestCase):
 
     def test_mac_app_next_to_media(self):
         with patch.object(paths.sys, "frozen", True, create=True), patch.object(paths.sys, "executable", "/Gift/StreamingPlatform.app/Contents/MacOS/StreamingPlatform"), patch.object(paths.sys, "platform", "darwin"):
-            self.assertEqual(paths.data_root(), Path("/Gift"))
+            self.assertEqual(paths.data_root(), Path("/Gift").absolute())
 
     def test_embedded_asset_path(self):
         with patch.object(paths.sys, "frozen", True, create=True), patch.object(paths.sys, "_MEIPASS", "/bundle", create=True):
