@@ -13,6 +13,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from paths import data_root, asset_path
+from jellyfin_portable import status as jellyfin_status
 ROOT = data_root()
 WEB_INDEX = asset_path("scripts/index.html")
 PORT = 8765
@@ -102,6 +103,9 @@ class Handler(BaseHTTPRequestHandler):
             self.send_data(200, WEB_INDEX.read_bytes(), "text/html; charset=utf-8", head)
         elif path == "/api/catalog":
             payload = json.dumps({"items": library() + online()}, ensure_ascii=False).encode("utf-8")
+            self.send_data(200, payload, "application/json; charset=utf-8", head)
+        elif path == "/api/jellyfin/status":
+            payload = json.dumps(jellyfin_status()).encode("utf-8")
             self.send_data(200, payload, "application/json; charset=utf-8", head)
         elif path.startswith("/media/"):
             self.stream_media(path[len("/media/"):], head)

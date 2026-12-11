@@ -28,6 +28,7 @@ def main():
         return 1
 
     from bootstrap import setup, requirements_digest, runtime_home
+    from jellyfin_portable import start_portable, stop_portable
     import launcher
     import updater
 
@@ -47,7 +48,7 @@ def main():
     style.configure('Small.TLabel', font=('Arial', 10), foreground='#a3afbf')
     style.configure('TButton', padding=9, font=('Arial', 11))
     style.configure('TRadiobutton', background='#101521', foreground='#e4e9f4', font=('Arial', 12))
-    active = {'server': None, 'thread': None, 'browser': None, 'profile': None, 'busy': False}
+    active = {'server': None, 'thread': None, 'browser': None, 'profile': None, 'busy': False, 'jellyfin': None}
     system = platform.system()
     os_choice = tk.StringVar(value=('Windows' if system == 'Windows' else 'macOS' if system == 'Darwin' else 'Other'))
     first_time = tk.StringVar(value='yes')
@@ -88,6 +89,8 @@ def main():
             if active['profile']:
                 import shutil
                 shutil.rmtree(active['profile'], ignore_errors=True)
+        stop_portable(active['jellyfin'])
+        active['jellyfin'] = None
         app.destroy()
 
     def first_step():
@@ -195,6 +198,10 @@ def main():
             messagebox.showerror('Could not start', f'Cannot start the player on port {PORT}: {exc}')
             return
         active['server'] = server
+        try:
+            active['jellyfin'] = start_portable()
+        except OSError as exc:
+            messagebox.showwarning('Jellyfin unavailable', 'Could not start the optional portable Jellyfin server: ' + str(exc))
         worker = threading.Thread(target=server.serve_forever, daemon=True)
         active['thread'] = worker
         worker.start()
@@ -229,6 +236,8 @@ def main():
             shutil.rmtree(active['profile'], ignore_errors=True)
         active['browser'] = None
         active['profile'] = None
+        stop_portable(active['jellyfin'])
+        active['jellyfin'] = None
         choose_playback()
 
     def check_updates(auto=False):

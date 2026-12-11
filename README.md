@@ -44,3 +44,18 @@ The compiled app checks for **published GitHub Releases**, so an unbuilt tag doe
 The source version uses `Start-Windows.bat` or `Start-macOS.command` and still requires Python 3.9+. It retains the consent-based source updater and optional first-use `rich` installation. App code and the web UI live under `scripts/` rather than the drive root.
 
 No commercial movies or streaming subscriptions are included.
+
+## Jellyfin streaming integration (optional)
+
+In **Streaming**, select **Open Jellyfin** to access the official Jellyfin web player. Streaming Platform detects a Jellyfin server on the same PC at `http://localhost:8096`. A server on your home LAN can be used by entering its address. Sign in to Jellyfin itself; Streaming Platform never stores Jellyfin passwords or API tokens. Jellyfin is a separate open-source server that streams the movies and series **you own or have permission to access**; it does not supply films or subscriptions.
+
+To set up:
+1. Install Jellyfin Server from https://jellyfin.org/downloads/ on the PC that holds your media.
+2. Open Jellyfin at `http://localhost:8096` and finish its initial account setup. Add the absolute paths to the `Movies/` and `TV-Shows/` folders as Jellyfin media libraries.
+3. In Streaming Platform choose **Streaming → Open Jellyfin**. Log in using your Jellyfin account and play from the official web player.
+
+On **Windows only**, you may instead extract the official **portable Windows Jellyfin server** to `Jellyfin/system/jellyfin.exe` on your external drive. Streaming Platform starts it automatically when you choose to start streaming and stores Jellyfin's own configuration in `Jellyfin/data/`. Jellyfin's files are **not included** in the GitHub source or gift app downloads, and must be obtained separately from Jellyfin's official download pages. The portable Windows server layout follows Jellyfin's official documentation: https://jellyfin.org/docs/general/installation/advanced/manual/
+
+**Catalog** shows local and authorized online links, **Streaming** offers Jellyfin and configured online links, and **Downloads** shows only your saved offline files. Downloads does not download media from online services.
+
+To publish this update to the standalone Windows/macOS apps, rebuild them in GitHub Actions on `main` or create a release tag that matches `scripts/version.txt`.

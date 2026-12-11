@@ -29,10 +29,10 @@ APP_FILES = frozenset({
     "scripts/Start-Linux.sh", "scripts/Update-Dependencies-Windows.bat",
     "scripts/Update-Dependencies-macOS.command", "scripts/bootstrap.py",
     "scripts/index.html", "scripts/launcher.py", "scripts/server.py",
-    "scripts/welcome.py", "scripts/paths.py", "scripts/requirements.txt", "scripts/updater.py",
+    "scripts/welcome.py", "scripts/paths.py", "scripts/jellyfin_portable.py", "scripts/requirements.txt", "scripts/updater.py",
     "scripts/version.txt",
 })
-REQUIRED_FILES = {"scripts/welcome.py", "scripts/paths.py", "scripts/bootstrap.py", "scripts/index.html", "scripts/launcher.py", "scripts/server.py", "scripts/updater.py", "scripts/version.txt"}
+REQUIRED_FILES = {"scripts/welcome.py", "scripts/paths.py", "scripts/jellyfin_portable.py", "scripts/bootstrap.py", "scripts/index.html", "scripts/launcher.py", "scripts/server.py", "scripts/updater.py", "scripts/version.txt"}
 MAX_ARCHIVE_BYTES = 30 * 1024 * 1024
 MAX_TOTAL_BYTES = 60 * 1024 * 1024
 

@@ -31,6 +31,19 @@
     #player{width:100%;max-height:75vh;background:#000}.close{background:#323442;color:#fff;border:0;border-radius:8px;padding:10px 15px}
     .tip{color:var(--muted);font-size:12px;margin:12px 0}
     a{color:#ff909d}footer{margin:20px min(6vw,80px) 40px;color:var(--muted);font-size:12px}
+    .view[hidden]{display:none}.intro{color:var(--muted);margin:0 0 18px;font-size:14px}
+    .jellyfin-panel{padding:24px;border:1px solid #414458;border-radius:20px;background:linear-gradient(125deg,#20233a,#151823);margin:0 0 36px}
+    .panel-top{display:flex;align-items:flex-start;gap:16px;margin-bottom:20px}.panel-top h3{margin:0 0 6px;font-size:23px}
+    .panel-top p{color:#c3c6d3;margin:0}.jellyfin-logo{display:flex;align-items:center;justify-content:center;flex:none;width:52px;height:52px;border-radius:15px;color:#e3ddff;background:linear-gradient(145deg,#6654ce,#9655c3);font-size:25px}
+    .field-label{font-size:13px;font-weight:650;display:block;margin-bottom:9px}
+    .connect-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.connect-row input{min-width:220px;flex:1}
+    .primary-btn,.secondary-btn{border-radius:11px;padding:13px 15px;font:inherit;font-weight:650;border:1px solid #665c8b;color:#fff;cursor:pointer}
+    .primary-btn{background:#6553b7}.primary-btn:hover{background:#7969ce}.secondary-btn{background:#262a3b}
+    .jellyfin-status{color:#c6c8d6;font-size:13px;margin:12px 0 0}
+    .jellyfin-guide{display:grid;gap:8px;margin-top:18px;border-top:1px solid #454055;padding-top:16px;color:#ced0dc;font-size:13px;line-height:1.55}
+    .jellyfin-guide b{color:#fff}.section-title{font-size:20px;margin-top:30px}
+    .downloads-intro{padding:18px 22px;background:#1a2130;border-radius:15px;margin-bottom:24px}
+    .downloads-intro h3{margin:0 0 8px}.downloads-intro p{margin:0;color:#c5c6d2;font-size:14px}
     @media(min-width:1200px){.cards{grid-template-columns:repeat(5,minmax(0,1fr))}}
     @media(max-width:500px){header{padding:16px}.hero{padding:26px;margin:20px 16px}main{margin:0 16px}.art{height:165px}.cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.brand{font-size:20px}.details{padding:10px}}
   </style>
@@ -38,58 +51,158 @@
 <body>
   <header>
     <div class="brand">STREAMING <b>PLATFORM</b></div>
-    <nav aria-label="Catalog filters">
-      <button class="nav" data-filter="all" aria-pressed="true">All</button>
-      <button class="nav" data-filter="Movies" aria-pressed="false">Movies</button>
-      <button class="nav" data-filter="TV Shows" aria-pressed="false">TV Shows</button>
-      <button class="nav" data-filter="online" aria-pressed="false">Online</button>
+    <nav aria-label="Main navigation">
+      <button class="nav" data-tab="catalog" aria-pressed="true">Catalog</button>
+      <button class="nav" data-tab="streaming" aria-pressed="false">Streaming</button>
+      <button class="nav" data-tab="downloads" aria-pressed="false">Downloads</button>
     </nav>
   </header>
-  <section class="hero"><div class="eyebrow">Your cinema, anywhere</div><h1>Press play.<br>Everything else is ready.</h1><p>Watch your videos from an external drive and access your configured online sources. Connect your PC to a TV via HDMI to enjoy the same screen on your TV.</p></section>
+  <section class="hero"><div class="eyebrow">Your cinema, anywhere</div><h1>One place.<br>All your media.</h1><p>Browse your collection, connect to your Jellyfin media server, or enjoy videos saved to your external drive. Connect your PC to your TV through HDMI for fullscreen viewing.</p></section>
   <main>
-    <div class="toolbar"><h2 id="heading">Your library</h2><input id="search" type="search" placeholder="Search titles..." aria-label="Search titles"></div>
-    <div class="cards" id="cards"></div>
-    <p class="empty" id="empty" hidden>Your library is empty. Add .mp4 or .webm files to the <b>Movies</b> and <b>TV-Shows</b> folders, or configure <b>online.json</b> with links to authorized videos or streaming pages.</p>
+    <div class="toolbar"><h2 id="heading">Catalog</h2><input id="search" type="search" placeholder="Search titles..." aria-label="Search titles"></div>
+    <section id="catalog-view" class="view">
+      <p class="intro">All your saved movies, TV episodes, and configured online video links.</p>
+      <div class="cards" id="catalog-cards"></div>
+      <p class="empty" id="catalog-empty" hidden>No videos yet. Add your own files to the <b>Movies</b> and <b>TV-Shows</b> folders, or configure <b>online.json</b>.</p>
+    </section>
+    <section id="streaming-view" class="view" hidden>
+      <div class="jellyfin-panel">
+        <div class="panel-top"><span class="jellyfin-logo" aria-hidden="true">▶</span><div><h3>Jellyfin Media Server</h3><p>Stream your personal movie and TV library with Jellyfin's official web player.</p></div></div>
+        <label for="jellyfin-url" class="field-label">Your Jellyfin server address</label>
+        <div class="connect-row">
+          <input id="jellyfin-url" type="url" aria-label="Jellyfin server address" spellcheck="false" placeholder="http://localhost:8096">
+          <button type="button" class="primary-btn" id="open-jellyfin">Open Jellyfin ↗</button>
+          <button type="button" class="secondary-btn" id="check-jellyfin">Check connection</button>
+        </div>
+        <p id="jellyfin-status" class="jellyfin-status" role="status" aria-live="polite">Jellyfin runs as a separate server. Use Open Jellyfin to access its official player.</p>
+        <div class="jellyfin-guide">
+          <b>New to Jellyfin?</b> <span>1. <a href="https://jellyfin.org/downloads/" target="_blank" rel="noopener noreferrer">Install Jellyfin Server</a> on your computer. 2. Open it and add your Movies and TV-Shows folders in the Jellyfin setup. 3. Return here and select Open Jellyfin.</span>
+        </div>
+        <p class="tip">On Windows, an official Jellyfin portable server placed in <code>Jellyfin/system/</code> on this drive starts automatically when Streaming Platform starts. Jellyfin does not provide free commercial films or access to subscription services.</p>
+      </div>
+      <h3 class="section-title">Online sources</h3>
+      <p class="intro">Authorized streaming links from your online.json file. Availability depends on each provider.</p>
+      <div class="cards" id="streaming-cards"></div>
+      <p class="empty" id="streaming-empty" hidden>No online video links have been configured yet. You can still use Jellyfin above.</p>
+    </section>
+    <section id="downloads-view" class="view" hidden>
+      <div class="downloads-intro"><h3>Ready to watch offline</h3><p>Your downloaded or saved videos stored in <b>Movies/</b> and <b>TV-Shows/</b> on this drive. This page does not download paid streaming content.</p></div>
+      <div class="cards" id="downloads-cards"></div>
+      <p class="empty" id="downloads-empty" hidden>No local videos found. Copy your own MP4 or WebM videos into the Movies or TV-Shows folder.</p>
+    </section>
   </main>
   <footer>Local server: this project does not include commercial movies or access to subscription platforms. MKV/MOV files and some codecs may not work in your browser.</footer>
   <div class="backdrop" id="backdrop" role="dialog" aria-modal="true" aria-label="Video playback">
     <div class="modal"><div class="modaltop"><strong id="nowplaying"></strong><button class="close" id="close">Close ✕</button></div><video id="player" controls playsinline></video><p class="tip">If a video does not play, try MP4 with H.264 video and AAC audio. Some online sources prohibit embedded playback.</p></div>
   </div>
   <script>
-    let items=[],filter='all';
-    const cards=document.getElementById('cards'),search=document.getElementById('search');
-    const backdrop=document.getElementById('backdrop'),video=document.getElementById('player');
-    document.querySelectorAll('.nav').forEach(button=>button.addEventListener('click',()=>{
-      filter=button.dataset.filter;document.querySelectorAll('.nav').forEach(b=>b.setAttribute('aria-pressed',String(b===button)));render();
-    }));
-    search.addEventListener('input',render);
-    function closePlayer(){video.pause();video.removeAttribute('src');video.load();backdrop.classList.remove('open');}
-    document.getElementById('close').addEventListener('click',closePlayer);
-    backdrop.addEventListener('click',e=>{if(e.target===backdrop)closePlayer()});
-    document.addEventListener('keydown',e=>{if(e.key==='Escape')closePlayer()});
-    function openItem(item){
-      if(item.mode==='external'){window.open(item.url,'_blank','noopener,noreferrer');return;}
-      if(item.url.toLowerCase().split('?')[0].endsWith('.m3u8') && !video.canPlayType('application/vnd.apple.mpegurl')){
-        alert('This browser cannot play HLS directly. Try a compatible MP4/WebM source or the official player.');return;
-      }
-      document.getElementById('nowplaying').textContent=item.title;
-      backdrop.classList.add('open');video.src=item.url;video.load();video.play().catch(()=>{});
+    let items = [], tab = 'catalog';
+    const search = document.getElementById('search');
+    const backdrop = document.getElementById('backdrop');
+    const video = document.getElementById('player');
+    const jellyfinInput = document.getElementById('jellyfin-url');
+    const jellyfinStatus = document.getElementById('jellyfin-status');
+
+    function validJellyfinURL(raw) {
+      try {
+        const url = new URL(raw.trim());
+        if (!['http:', 'https:'].includes(url.protocol) || !url.hostname || url.username || url.password) return null;
+        url.hash = '';
+        return url.href;
+      } catch (_) { return null; }
     }
-    function render(){
-      cards.replaceChildren();let visible=items.filter(item=>
-        (filter==='all'||(filter==='online'?item.source==='online':item.type===filter)) &&
-        item.title.toLocaleLowerCase().includes(search.value.toLocaleLowerCase()));
-      document.getElementById('empty').hidden=visible.length>0;
-      visible.forEach(item=>{
-        const card=document.createElement('button');card.className='card';card.type='button';
-        const art=document.createElement('div');art.className='art';art.textContent=item.source==='online'?'◉':item.type==='TV Shows'?'▣':'▶';
-        const details=document.createElement('div');details.className='details';
-        const title=document.createElement('div');title.className='title';title.textContent=item.title;
-        const meta=document.createElement('div');meta.className='meta';meta.textContent=item.source==='online'?'ONLINE · '+(item.mode==='video'?'VIDEO':'OPEN LINK'):item.type+' · '+item.format.toUpperCase();
-        details.append(title,meta);card.append(art,details);card.addEventListener('click',()=>openItem(item));cards.append(card);
+
+    const defaultJellyfin = 'http://' + (location.hostname || 'localhost') + ':8096/';
+    try { jellyfinInput.value = localStorage.getItem('jellyfin-server') || defaultJellyfin; }
+    catch (_) { jellyfinInput.value = defaultJellyfin; }
+
+    jellyfinInput.addEventListener('change', () => {
+      const url = validJellyfinURL(jellyfinInput.value);
+      if (url) { try { localStorage.setItem('jellyfin-server', url); } catch (_) {} }
+    });
+    document.getElementById('open-jellyfin').addEventListener('click', () => {
+      const url = validJellyfinURL(jellyfinInput.value);
+      if (!url) { jellyfinStatus.textContent = 'Enter a valid http:// or https:// Jellyfin server URL.'; return; }
+      try { localStorage.setItem('jellyfin-server', url); } catch (_) {}
+      window.open(url, '_blank', 'noopener,noreferrer');
+      jellyfinStatus.textContent = 'Opening the official Jellyfin player. Sign in there to stream your media.';
+    });
+    document.getElementById('check-jellyfin').addEventListener('click', async () => {
+      const url = validJellyfinURL(jellyfinInput.value);
+      if (!url) { jellyfinStatus.textContent = 'Enter a valid Jellyfin server address first.'; return; }
+      const parsed = new URL(url);
+      const local = ['127.0.0.1','localhost',location.hostname].includes(parsed.hostname) &&
+        (parsed.port === '8096' || (!parsed.port && parsed.protocol === 'http:'));
+      if (!local) {
+        jellyfinStatus.textContent = 'Custom server: choose Open Jellyfin to check it in the official web player.';
+        return;
+      }
+      jellyfinStatus.textContent = 'Checking this computer for Jellyfin…';
+      try {
+        const response = await fetch('/api/jellyfin/status', {cache:'no-store'});
+        if (!response.ok) throw new Error('Server error');
+        const status = await response.json();
+        if (status.online) {
+          jellyfinStatus.textContent = (status.name || 'Jellyfin') + ' is online. Click Open Jellyfin to start watching!';
+        } else if (status.portableInstalled) {
+          jellyfinStatus.textContent = 'Portable Jellyfin is installed but not running. Restart Streaming Platform to start it.';
+        } else {
+          jellyfinStatus.textContent = 'Jellyfin is not running on this computer. Install and start Jellyfin Server first.';
+        }
+      } catch (_) { jellyfinStatus.textContent = 'Could not check Jellyfin. You can still open the server directly.'; }
+    });
+
+    document.querySelectorAll('.nav').forEach(button => button.addEventListener('click', () => {
+      tab = button.dataset.tab;
+      document.querySelectorAll('.nav').forEach(b => b.setAttribute('aria-pressed', String(b === button)));
+      for (const name of ['catalog', 'streaming', 'downloads'])
+        document.getElementById(name + '-view').hidden = name !== tab;
+      document.getElementById('heading').textContent = {catalog:'Catalog',streaming:'Streaming',downloads:'Downloads'}[tab];
+      render();
+    }));
+    search.addEventListener('input', render);
+    function closePlayer() { video.pause(); video.removeAttribute('src'); video.load(); backdrop.classList.remove('open'); }
+    document.getElementById('close').addEventListener('click', closePlayer);
+    backdrop.addEventListener('click', e => { if(e.target === backdrop) closePlayer(); });
+    document.addEventListener('keydown', e => { if(e.key === 'Escape') closePlayer(); });
+
+    function openItem(item) {
+      if (item.mode === 'external') { window.open(item.url, '_blank', 'noopener,noreferrer'); return; }
+      if (item.url.toLowerCase().split('?')[0].endsWith('.m3u8') && !video.canPlayType('application/vnd.apple.mpegurl')) {
+        alert('This browser cannot play HLS directly. Please try the official provider player.'); return;
+      }
+      document.getElementById('nowplaying').textContent = item.title;
+      backdrop.classList.add('open'); video.src = item.url; video.load(); video.play().catch(() => {});
+    }
+
+    function buildCards(containerId, emptyId, sources) {
+      const container = document.getElementById(containerId);
+      container.replaceChildren();
+      const query = search.value.toLocaleLowerCase();
+      const visible = sources.filter(item => item.title.toLocaleLowerCase().includes(query));
+      document.getElementById(emptyId).hidden = visible.length > 0;
+      visible.forEach(item => {
+        const card = document.createElement('button'); card.className = 'card'; card.type = 'button';
+        const art = document.createElement('div'); art.className = 'art';
+        art.textContent = item.source === 'online' ? '◉' : item.type === 'TV Shows' ? '▣' : '▶';
+        const details = document.createElement('div'); details.className = 'details';
+        const title = document.createElement('div'); title.className = 'title'; title.textContent = item.title;
+        const meta = document.createElement('div'); meta.className = 'meta';
+        meta.textContent = item.source === 'online' ?
+          'STREAMING · ' + (item.mode === 'video' ? 'PLAY VIDEO' : 'OPEN PROVIDER') :
+          item.type + ' · ' + item.format.toUpperCase();
+        details.append(title, meta); card.append(art, details);
+        card.addEventListener('click', () => openItem(item)); container.append(card);
       });
     }
-    fetch('/api/catalog').then(r=>r.json()).then(data=>{items=data.items||[];render()}).catch(()=>{document.getElementById('empty').hidden=false;});
+    function render() {
+      buildCards('catalog-cards', 'catalog-empty', items);
+      buildCards('streaming-cards', 'streaming-empty', items.filter(item => item.source === 'online'));
+      buildCards('downloads-cards', 'downloads-empty', items.filter(item => item.source === 'local'));
+    }
+    fetch('/api/catalog').then(r => { if (!r.ok) throw Error('Catalog error'); return r.json(); })
+      .then(data => { items = Array.isArray(data.items) ? data.items : []; render(); })
+      .catch(() => { render(); });
   </script>
 </body>
 </html>

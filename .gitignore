@@ -12,3 +12,6 @@ build/
 dist/
 packages/
 *.spec
+
+# User-installed Jellyfin binaries and server settings (not bundled)
+Jellyfin/
