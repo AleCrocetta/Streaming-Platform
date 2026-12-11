@@ -8,10 +8,10 @@ The module `v2/runtime.py` is the foundation of the future one-click launcher.
 - Probes the local port 8096, refuses to start over an already running Jellyfin, starts a managed process and stops only the process it created.
 - Offline unit tests use mocks. The native smoke workflow separately stages both pinned components, verifies FFmpeg and FFprobe can execute, and exercises managed Jellyfin startup, its HTTP health endpoint and shutdown on Windows x64, macOS Intel and Apple Silicon. Passing native CI runs are required before claiming real startup.
 
-Still needed: successful native smoke results, first-run account creation, media libraries, port collision handling, database durability tests, signed macOS packaging, GUI, and actual playback verification.
+Native startup with bundled FFmpeg passed on all three platforms in [run 48816391394](https://github.com/AleCrocetta/Streaming-Platform/actions/runs/48816391394). The next smoke revision exercises first-run account creation, Film/Serie TV registration and a restart with the same profile. This is CI-only: the password is randomly generated in memory, and existing profiles are not configured. Pending: successful setup smoke results, recipient setup UX, port collision handling, drive relocation, physical database durability tests, signed macOS packaging, GUI and playback.
 
 Official server path documentation: https://jellyfin.org/docs/general/administration/configuration/
 
-The native smoke workflow uses a fresh disposable runner directory with spaces in its path. It does not configure media libraries, exercise playback, or prove exFAT durability. Run it from GitHub Actions under **V2 native Jellyfin smoke**.
+The native smoke workflow uses a fresh disposable runner directory with spaces in its path. It configures two empty media libraries on the disposable profile; it does not exercise playback or prove exFAT durability. Run it from GitHub Actions under **V2 native Jellyfin smoke**.
 
 The initial smoke run succeeded on Windows but both macOS runners failed with `Failed to find valid ffmpeg`. Windows had used a PATH-resolved encoder instead of proving portable FFmpeg use. The revised smoke requires the full core startup log, explicit portable encoder path in the log, and HTTP health before declaring success.

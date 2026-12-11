@@ -1,5 +1,6 @@
 """Native smoke test for pinned Jellyfin/FFmpeg on a disposable directory."""
 import argparse
+import secrets
 import socket
 import subprocess
 import time
@@ -8,6 +9,7 @@ from pathlib import Path
 from .gift_builder import install_artifact, load_artifacts
 from .portable import DriveError, prepare_drive, preflight, target_for
 from .runtime import ManagedServer, check_local_server, create_plan
+from .setup_jellyfin import LocalJellyfin, configure_new_profile, verify_libraries
 
 
 def wait_for_full_startup(server, plan, timeout=120):
@@ -65,6 +67,10 @@ def smoke(root, expected_target):
         server.start()
         wait_for_full_startup(server, plan, timeout=180)
         print("Jellyfin core startup and portable FFmpeg confirmed", flush=True)
+        username = "smoke-admin"
+        password = secrets.token_urlsafe(32)
+        configure_new_profile(LocalJellyfin(), layout, username, password)
+        print("Initial setup, administrator login and both libraries confirmed", flush=True)
     finally:
         server.stop()
         for log in sorted((plan.profile / "logs").glob("*.log")):
@@ -72,8 +78,30 @@ def smoke(root, expected_target):
             print(log.read_text(encoding="utf-8", errors="replace")[-12000:], flush=True)
     if check_local_server():
         raise DriveError("Jellyfin endpoint remains active after shutdown")
-    print("Native staging, executable checks and startup/shutdown passed. "
-          "Playback and external-drive database durability remain untested.", flush=True)
+    # Restart with the same profile to check that setup survives a shutdown.
+    try:
+        server.start()
+        server.wait_ready(timeout=180)
+        client = LocalJellyfin()
+        deadline = time.monotonic() + 120
+        while True:
+            if server.process.poll() is not None:
+                raise DriveError("Jellyfin exited during restart")
+            try:
+                client.authenticate(username, password)
+                verify_libraries(client, layout)
+                break
+            except DriveError:
+                if time.monotonic() >= deadline:
+                    raise
+                time.sleep(1)
+        print("Restart preserved administrator account and both libraries", flush=True)
+    finally:
+        server.stop()
+    if check_local_server():
+        raise DriveError("Jellyfin endpoint remains active after restart shutdown")
+    print("Native staging, startup, first-run setup and restart passed. "
+          "Playback and physical external-drive database durability remain untested.", flush=True)
 
 
 def main():
