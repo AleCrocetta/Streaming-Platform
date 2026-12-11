@@ -42,6 +42,36 @@ class GiftBuilderTests(unittest.TestCase):
             with self.subTest(path=bad), self.assertRaises(DriveError):
                 safe_member_name(bad)
 
+    def test_archive_root_marker_and_leading_dot(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            for fmt in ("zip", "tar.xz"):
+                with self.subTest(format=fmt):
+                    archive_path = root / ("sample." + fmt)
+                    dest = root / ("out-" + fmt)
+                    dest.mkdir()
+                    if fmt == "zip":
+                        with zipfile.ZipFile(archive_path, "w") as archive:
+                            archive.writestr("./", b"")
+                            archive.writestr("./bin/jellyfin.exe", b"fixture")
+                    else:
+                        with tarfile.open(archive_path, "w:xz") as archive:
+                            marker = tarfile.TarInfo(".")
+                            marker.type = tarfile.DIRTYPE
+                            archive.addfile(marker)
+                            entry = tarfile.TarInfo("./bin/jellyfin.exe")
+                            entry.size = 7
+                            entry.mode = 0o755
+                            archive.addfile(entry, io.BytesIO(b"fixture"))
+                    extract_verified(archive_path, fmt, dest)
+                    self.assertEqual((dest / "bin/jellyfin.exe").read_bytes(), b"fixture")
+
+    def test_dot_prefix_does_not_hide_unsafe_paths(self):
+        self.assertEqual(safe_member_name("././bin/jellyfin").as_posix(), "bin/jellyfin")
+        for bad in ("./../escape", ".//absolute", "./C:/escape", "./foo/../outside", "./"):
+            with self.subTest(path=bad), self.assertRaises(DriveError):
+                safe_member_name(bad)
+
     def test_safe_zip_and_unsafe_tar(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)

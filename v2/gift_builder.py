@@ -117,6 +117,8 @@ def download_verified(entry, destination):
 def safe_member_name(name):
     if not isinstance(name, str) or not name or "\x00" in name:
         raise DriveError("Invalid archive entry")
+    while name.startswith("./"):
+        name = name[2:]
     if "\\" in name or name.startswith("/") or re.match(r"^[A-Za-z]:", name):
         raise DriveError("Unsafe archive entry path")
     path = PurePosixPath(name)
@@ -135,6 +137,9 @@ def extract_verified(archive, archive_format, destination):
             if len(entries) > MAX_MEMBERS:
                 raise DriveError("Too many archive entries")
             for entry in entries:
+                # A root directory marker is not a payload member.
+                if entry.is_dir() and entry.filename in (".", "./"):
+                    continue
                 rel = safe_member_name(entry.filename)
                 mode = entry.external_attr >> 16
                 if stat.S_IFMT(mode) == stat.S_IFLNK:
@@ -160,6 +165,8 @@ def extract_verified(archive, archive_format, destination):
             if len(members) > MAX_MEMBERS:
                 raise DriveError("Too many archive entries")
             for entry in members:
+                if entry.isdir() and entry.name in (".", "./"):
+                    continue
                 rel = safe_member_name(entry.name)
                 if not (entry.isfile() or entry.isdir()):
                     raise DriveError("Archive contains links or special files")
