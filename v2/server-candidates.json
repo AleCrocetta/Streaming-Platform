@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "version": "12.4",
+  "description": "Official Jellyfin portable server archives. Candidates only; SHA-256 must be audited and pinned before staging.",
+  "artifacts": [
+    {
+      "component": "Jellyfin",
+      "target": "windows-x64",
+      "version": "12.4",
+      "filename": "jellyfin_12.4-amd64.zip",
+      "url": "https://repo.jellyfin.org/main/files/server/windows/stable/v12.4/amd64/jellyfin_12.4-amd64.zip",
+      "size": 208872165,
+      "format": "zip"
+    },
+    {
+      "component": "Jellyfin",
+      "target": "macos-x64",
+      "version": "12.4",
+      "filename": "jellyfin_12.4-amd64.tar.xz",
+      "url": "https://repo.jellyfin.org/main/files/server/macos/stable/v12.4/amd64/jellyfin_12.4-amd64.tar.xz",
+      "size": 89876096,
+      "format": "tar.xz"
+    },
+    {
+      "component": "Jellyfin",
+      "target": "macos-arm64",
+      "version": "12.4",
+      "filename": "jellyfin_12.4-arm64.tar.xz",
+      "url": "https://repo.jellyfin.org/main/files/server/macos/stable/v12.4/arm64/jellyfin_12.4-arm64.tar.xz",
+      "size": 85731032,
+      "format": "tar.xz"
+    }
+  ]
+}

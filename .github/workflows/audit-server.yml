@@ -1,0 +1,47 @@
+name: Audit official Jellyfin server archives
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - 'redesign/v2'
+    paths:
+      - 'v2/audit_server.py'
+      - 'v2/server-candidates.json'
+      - 'tests/test_v2_audit_server.py'
+      - '.github/workflows/audit-server.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validate audit implementation with offline tests
+        run: python -m unittest discover -s tests -p 'test_v2_audit_server.py' -v
+      - name: Inspect official Jellyfin Server 12.4 archives
+        run: python -m v2.audit_server --output jellyfin-server-artifacts.review.json
+      - name: Publish audit SHA-256 summary
+        shell: bash
+        run: |
+          python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          data = json.load(open('jellyfin-server-artifacts.review.json', encoding='utf-8'))
+          print('## Jellyfin server release audit — candidate pins (not approved)')
+          for item in data['artifacts']:
+              if item['component'] == 'Jellyfin':
+                  print(f"- {item['target']} / {item['version']}: `{item['sha256']}` ({item['size']} bytes)")
+          print('Audited via official HTTPS endpoint. Requires code review before these pins are used by the Gift Builder.')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jellyfin-server-audit-v12.4
+          path: jellyfin-server-artifacts.review.json
+          if-no-files-found: error
+          retention-days: 30
