@@ -26,7 +26,26 @@ jobs:
       - name: Validate audit implementation with offline tests
         run: python -m unittest discover -s tests -p 'test_v2_audit_server.py' -v
       - name: Inspect official Jellyfin Server 12.4 archives
-        run: python -m v2.audit_server --output jellyfin-server-artifacts.review.json
+        shell: bash
+        run: |
+          set -o pipefail
+          python -m v2.audit_server --output jellyfin-server-artifacts.review.json 2>&1 | tee jellyfin-audit-output.txt
+      - name: Explain failed audit in job summary
+        if: failure()
+        shell: bash
+        run: |
+          echo '## Jellyfin server audit failed (no package approved)' >> "$GITHUB_STEP_SUMMARY"
+          echo 'The server download, size check or archive inspection did not pass.' >> "$GITHUB_STEP_SUMMARY"
+          echo '~~~text' >> "$GITHUB_STEP_SUMMARY"
+          cat jellyfin-audit-output.txt >> "$GITHUB_STEP_SUMMARY"
+          echo '~~~' >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep diagnostic output for troubleshooting
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jellyfin-server-audit-log
+          path: jellyfin-audit-output.txt
+          if-no-files-found: ignore
       - name: Publish audit SHA-256 summary
         shell: bash
         run: |
