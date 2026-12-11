@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Streaming Platform</title>
+  <style>
+    :root{color-scheme:dark;font-family:Inter,system-ui,-apple-system,Segoe UI,Arial,sans-serif;--muted:#a9acba;--bg:#0d0e13;--accent:#f03e54}
+    *{box-sizing:border-box}body{margin:0;color:#f5f6fa;background:var(--bg)}
+    header{padding:24px min(6vw,80px);display:flex;align-items:center;justify-content:space-between;gap:24px;background:#11131b;flex-wrap:wrap;border-bottom:1px solid #252735}
+    .brand{font-weight:900;letter-spacing:1.2px;font-size:23px}.brand b{color:var(--accent)}
+    nav{display:flex;gap:7px;flex-wrap:wrap}button,input{font:inherit}button{cursor:pointer}
+    .nav{border:1px solid transparent;border-radius:20px;padding:10px 18px;background:transparent;color:var(--muted)}
+    .nav[aria-pressed=true]{color:white;background:#2c2d3b}
+    .hero{margin:30px min(6vw,80px) 25px;background:linear-gradient(120deg,#4d2039 0%,#1b243e 55%,#111827 100%);border:1px solid #44445b;border-radius:22px;padding:45px 36px;min-height:220px;display:flex;flex-direction:column;justify-content:center}
+    .eyebrow{color:#ff8795;font-weight:700;letter-spacing:.13em;text-transform:uppercase;font-size:12px}
+    h1{font-size:clamp(30px,5vw,52px);line-height:1.1;margin:12px 0}p{line-height:1.55}.hero p{color:#e0dfe8;max-width:620px}
+    main{margin:0 min(6vw,80px) 55px}.toolbar{display:flex;justify-content:space-between;gap:15px;align-items:center;flex-wrap:wrap;margin:25px 0}
+    input{border:1px solid #434554;border-radius:11px;background:#191b26;color:white;padding:13px 15px;min-width:220px}
+    .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:18px}
+    .card{background:#1b1d29;border:1px solid #363847;text-align:left;color:white;border-radius:14px;padding:0;overflow:hidden;transition:transform .1s,box-shadow .1s}
+    .card:hover,.card:focus-visible{transform:translateY(-3px);outline:2px solid #f65b6c;outline-offset:2px}
+    .art{height:210px;display:flex;align-items:center;justify-content:center;font-size:60px;background:linear-gradient(145deg,#283755,#41273c)}
+    .card:nth-child(3n) .art{background:linear-gradient(140deg,#3b4531,#33314d)}
+    .card:nth-child(4n) .art{background:linear-gradient(140deg,#452f3b,#232f43)}
+    .details{padding:14px}.title{font-weight:700;line-height:1.3;word-wrap:break-word}.meta{color:var(--muted);font-size:12px;margin-top:8px}
+    .empty{color:var(--muted);padding:30px;border:1px dashed #464958;border-radius:12px}
+    .backdrop{position:fixed;inset:0;background:#000e;z-index:10;display:none;align-items:center;justify-content:center;padding:20px}
+    .backdrop.open{display:flex}.modal{width:min(1100px,100%);background:#13151e;padding:20px;border-radius:14px;border:1px solid #363847}
+    .modaltop{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px}
+    #player{width:100%;max-height:75vh;background:#000}.close{background:#323442;color:#fff;border:0;border-radius:8px;padding:10px 15px}
+    .tip{color:var(--muted);font-size:12px;margin:12px 0}
+    a{color:#ff909d}footer{margin:20px min(6vw,80px) 40px;color:var(--muted);font-size:12px}
+    @media(min-width:1200px){.cards{grid-template-columns:repeat(5,minmax(0,1fr))}}
+    @media(max-width:500px){header{padding:16px}.hero{padding:26px;margin:20px 16px}main{margin:0 16px}.art{height:165px}.cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.brand{font-size:20px}.details{padding:10px}}
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">STREAMING <b>PLATFORM</b></div>
+    <nav aria-label="Catalog filters">
+      <button class="nav" data-filter="all" aria-pressed="true">All</button>
+      <button class="nav" data-filter="Movies" aria-pressed="false">Movies</button>
+      <button class="nav" data-filter="TV Shows" aria-pressed="false">TV Shows</button>
+      <button class="nav" data-filter="online" aria-pressed="false">Online</button>
+    </nav>
+  </header>
+  <section class="hero"><div class="eyebrow">Your cinema, anywhere</div><h1>Press play.<br>Everything else is ready.</h1><p>Watch your videos from an external drive and access your configured online sources. Connect your PC to a TV via HDMI to enjoy the same screen on your TV.</p></section>
+  <main>
+    <div class="toolbar"><h2 id="heading">Your library</h2><input id="search" type="search" placeholder="Search titles..." aria-label="Search titles"></div>
+    <div class="cards" id="cards"></div>
+    <p class="empty" id="empty" hidden>Your library is empty. Add .mp4 or .webm files to the <b>Movies</b> and <b>TV-Shows</b> folders, or configure <b>online.json</b> with links to authorized videos or streaming pages.</p>
+  </main>
+  <footer>Local server: this project does not include commercial movies or access to subscription platforms. MKV/MOV files and some codecs may not work in your browser.</footer>
+  <div class="backdrop" id="backdrop" role="dialog" aria-modal="true" aria-label="Video playback">
+    <div class="modal"><div class="modaltop"><strong id="nowplaying"></strong><button class="close" id="close">Close ✕</button></div><video id="player" controls playsinline></video><p class="tip">If a video does not play, try MP4 with H.264 video and AAC audio. Some online sources prohibit embedded playback.</p></div>
+  </div>
+  <script>
+    let items=[],filter='all';
+    const cards=document.getElementById('cards'),search=document.getElementById('search');
+    const backdrop=document.getElementById('backdrop'),video=document.getElementById('player');
+    document.querySelectorAll('.nav').forEach(button=>button.addEventListener('click',()=>{
+      filter=button.dataset.filter;document.querySelectorAll('.nav').forEach(b=>b.setAttribute('aria-pressed',String(b===button)));render();
+    }));
+    search.addEventListener('input',render);
+    function closePlayer(){video.pause();video.removeAttribute('src');video.load();backdrop.classList.remove('open');}
+    document.getElementById('close').addEventListener('click',closePlayer);
+    backdrop.addEventListener('click',e=>{if(e.target===backdrop)closePlayer()});
+    document.addEventListener('keydown',e=>{if(e.key==='Escape')closePlayer()});
+    function openItem(item){
+      if(item.mode==='external'){window.open(item.url,'_blank','noopener,noreferrer');return;}
+      if(item.url.toLowerCase().split('?')[0].endsWith('.m3u8') && !video.canPlayType('application/vnd.apple.mpegurl')){
+        alert('This browser cannot play HLS directly. Try a compatible MP4/WebM source or the official player.');return;
+      }
+      document.getElementById('nowplaying').textContent=item.title;
+      backdrop.classList.add('open');video.src=item.url;video.load();video.play().catch(()=>{});
+    }
+    function render(){
+      cards.replaceChildren();let visible=items.filter(item=>
+        (filter==='all'||(filter==='online'?item.source==='online':item.type===filter)) &&
+        item.title.toLocaleLowerCase().includes(search.value.toLocaleLowerCase()));
+      document.getElementById('empty').hidden=visible.length>0;
+      visible.forEach(item=>{
+        const card=document.createElement('button');card.className='card';card.type='button';
+        const art=document.createElement('div');art.className='art';art.textContent=item.source==='online'?'◉':item.type==='TV Shows'?'▣':'▶';
+        const details=document.createElement('div');details.className='details';
+        const title=document.createElement('div');title.className='title';title.textContent=item.title;
+        const meta=document.createElement('div');meta.className='meta';meta.textContent=item.source==='online'?'ONLINE · '+(item.mode==='video'?'VIDEO':'OPEN LINK'):item.type+' · '+item.format.toUpperCase();
+        details.append(title,meta);card.append(art,details);card.addEventListener('click',()=>openItem(item));cards.append(card);
+      });
+    }
+    fetch('/api/catalog').then(r=>r.json()).then(data=>{items=data.items||[];render()}).catch(()=>{document.getElementById('empty').hidden=false;});
+  </script>
+</body>
+</html>

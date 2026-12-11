@@ -1,0 +1,4 @@
+# Additional Python dependencies for Streaming Platform.
+# Without version pins, pip installs the latest compatible versions.
+# Rich provides a more readable, colorful terminal launcher menu.
+rich
