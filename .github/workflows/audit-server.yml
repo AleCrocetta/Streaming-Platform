@@ -16,8 +16,12 @@ permissions:
 
 jobs:
   audit:
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [windows-x64, macos-x64, macos-arm64]
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -25,42 +29,31 @@ jobs:
           python-version: '3.12'
       - name: Validate audit implementation with offline tests
         run: python -m unittest discover -s tests -p 'test_v2_audit_server.py' -v
-      - name: Inspect official Jellyfin Server 12.4 archives
+      - name: Inspect official Jellyfin server archive
         shell: bash
         run: |
           set -o pipefail
-          python -m v2.audit_server --output jellyfin-server-artifacts.review.json 2>&1 | tee jellyfin-audit-output.txt
-      - name: Explain failed audit in job summary
-        if: failure()
+          python -m v2.audit_server --target "${{ matrix.target }}" --output "jellyfin-audit-${{ matrix.target }}.json" 2>&1 | tee "jellyfin-audit-${{ matrix.target }}.log"
+      - name: Publish readable audit result
+        if: always()
         shell: bash
         run: |
-          echo '## Jellyfin server audit failed (no package approved)' >> "$GITHUB_STEP_SUMMARY"
-          echo 'The server download, size check or archive inspection did not pass.' >> "$GITHUB_STEP_SUMMARY"
+          echo '## Jellyfin server archive audit: ${{ matrix.target }}' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Verification results are not permission to install or execute the server.' >> "$GITHUB_STEP_SUMMARY"
           echo '~~~text' >> "$GITHUB_STEP_SUMMARY"
-          cat jellyfin-audit-output.txt >> "$GITHUB_STEP_SUMMARY"
+          if [ -f "jellyfin-audit-${{ matrix.target }}.log" ]; then
+            cat "jellyfin-audit-${{ matrix.target }}.log" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo 'Audit did not start or failed during offline unit tests.' >> "$GITHUB_STEP_SUMMARY"
+          fi
           echo '~~~' >> "$GITHUB_STEP_SUMMARY"
-      - name: Keep diagnostic output for troubleshooting
+      - name: Preserve audit log and reviewed checksums
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: jellyfin-server-audit-log
-          path: jellyfin-audit-output.txt
-          if-no-files-found: ignore
-      - name: Publish audit SHA-256 summary
-        shell: bash
-        run: |
-          python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
-          import json
-          data = json.load(open('jellyfin-server-artifacts.review.json', encoding='utf-8'))
-          print('## Jellyfin server release audit — candidate pins (not approved)')
-          for item in data['artifacts']:
-              if item['component'] == 'Jellyfin':
-                  print(f"- {item['target']} / {item['version']}: `{item['sha256']}` ({item['size']} bytes)")
-          print('Audited via official HTTPS endpoint. Requires code review before these pins are used by the Gift Builder.')
-          PY
-      - uses: actions/upload-artifact@v4
-        with:
-          name: jellyfin-server-audit-v12.4
-          path: jellyfin-server-artifacts.review.json
-          if-no-files-found: error
+          name: jellyfin-server-audit-${{ matrix.target }}
+          path: |
+            jellyfin-audit-${{ matrix.target }}.log
+            jellyfin-audit-${{ matrix.target }}.json
+          if-no-files-found: warn
           retention-days: 30

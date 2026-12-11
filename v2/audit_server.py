@@ -108,19 +108,22 @@ def download_and_audit(entry, destination):
     except (OSError, ValueError, tarfile.TarError, zipfile.BadZipFile) as exc:
         if isinstance(exc, DriveError):
             raise
-        raise DriveError("Failed to audit Jellyfin server package") from exc
+        raise DriveError("Failed to audit %s: %s: %s" % (entry["target"], type(exc).__name__, exc)) from exc
     return {**entry, "sha256": digest.hexdigest()}
 
 
-def build_manifest(candidates, previous, workdir):
+def build_manifest(candidates, previous, workdir, targets=None):
     """Audit every target before proposing a manifest; fail atomically."""
     values = validate_candidates(candidates)
     verified = [x for x in previous["artifacts"] if x.get("component") != "Jellyfin"]
-    for target in TARGETS:
+    for target in (TARGETS if targets is None else targets):
         entry = values[target]
         destination = workdir / entry["filename"]
         print("Auditing official server:", target, entry["filename"], flush=True)
-        pinned = download_and_audit(entry, destination)
+        try:
+            pinned = download_and_audit(entry, destination)
+        except DriveError as exc:
+            raise DriveError("Target %s, archive %s: %s" % (target, entry["filename"], exc)) from exc
         print(target + " SHA-256 " + pinned["sha256"], flush=True)
         verified.append(pinned)
     return {"schema": 1, "artifacts": verified}
@@ -134,6 +137,7 @@ def main(argv=None):
                         default=Path(__file__).with_name("artifacts.json"))
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--validate-only", action="store_true")
+    parser.add_argument("--target", choices=("all",) + TARGETS, default="all")
     args = parser.parse_args(argv)
     try:
         candidates = json.loads(args.candidates.read_text(encoding="utf-8"))
@@ -144,7 +148,8 @@ def main(argv=None):
         previous = json.loads(args.manifest.read_text(encoding="utf-8"))
         load_artifacts(args.manifest)
         with tempfile.TemporaryDirectory(prefix="jellyfin-audit-") as directory:
-            result = build_manifest(candidates, previous, Path(directory))
+            selection = TARGETS if args.target == "all" else (args.target,)
+            result = build_manifest(candidates, previous, Path(directory), selection)
         # Never overwrite the checked-in manifest. Publish as a review artifact.
         args.output.parent.mkdir(parents=True, exist_ok=True)
         with open(args.output, "x", encoding="utf-8") as file:
