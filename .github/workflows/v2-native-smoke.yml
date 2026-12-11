@@ -1,0 +1,47 @@
+name: V2 native Jellyfin smoke
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - 'redesign/v2'
+    paths:
+      - 'v2/**'
+      - '.github/workflows/v2-native-smoke.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  native-smoke:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-latest
+            target: windows-x64
+          - runner: macos-15
+            target: macos-arm64
+          - runner: macos-15-intel
+            target: macos-x64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run offline v2 tests
+        run: python -m unittest discover -s tests -p "test_v2_*.py" -v
+      - name: Stage and start native Jellyfin
+        run: |
+          python -c "from pathlib import Path; Path('smoke drive').mkdir()"
+          python -m v2.smoke_runtime --root "smoke drive" --target "${{ matrix.target }}"
+      - name: Preserve Jellyfin logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jellyfin-smoke-logs-${{ matrix.target }}
+          path: 'smoke drive/Data/Profiles/*/logs/'
+          if-no-files-found: warn
+          retention-days: 7

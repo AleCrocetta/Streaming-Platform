@@ -1,0 +1,69 @@
+"""Native smoke test for pinned Jellyfin/FFmpeg on a disposable directory."""
+import argparse
+import socket
+import subprocess
+from pathlib import Path
+
+from .gift_builder import install_artifact, load_artifacts
+from .portable import DriveError, prepare_drive, preflight, target_for
+from .runtime import ManagedServer, check_local_server, create_plan
+
+
+def smoke(root, expected_target):
+    root = Path(root).absolute()
+    if root.is_symlink() or not root.is_dir() or any(root.iterdir()):
+        raise DriveError("Smoke test requires an existing empty disposable folder")
+    target = target_for()
+    if target != expected_target:
+        raise DriveError("Unexpected runner architecture: " + target)
+    # This is an isolated CI runner, not a recipient machine.
+    with socket.socket() as probe:
+        try:
+            probe.bind(("127.0.0.1", 8096))
+        except OSError as exc:
+            raise DriveError("Smoke test requires free local port 8096") from exc
+    layout = prepare_drive(root)
+    manifest = load_artifacts(Path(__file__).with_name("artifacts.json"))
+    for component in ("Jellyfin", "FFmpeg"):
+        print("Staging", component, target, flush=True)
+        print(install_artifact(layout, manifest[(component, target)]), flush=True)
+    report = preflight(layout, target, min_free_bytes=0)
+    if any(v != "staged-not-tested" for v in report["components"].values()):
+        raise DriveError("Components were not staged successfully")
+    suffix = ".exe" if target.startswith("windows") else ""
+    for tool in ("ffmpeg", "ffprobe"):
+        matches = [p for p in layout.runtime(target, "FFmpeg").rglob(tool + suffix)
+                   if p.is_file()]
+        if len(matches) != 1:
+            raise DriveError("Expected exactly one " + tool + " executable")
+        subprocess.run([str(matches[0]), "-version"], cwd=matches[0].parent,
+                       check=True, timeout=30)
+    plan = create_plan(layout, target, "ci-smoke")
+    print("Launching Jellyfin from", plan.executable, flush=True)
+    server = ManagedServer(plan)
+    try:
+        server.start()
+        server.wait_ready(timeout=120)
+        print("Jellyfin local health endpoint ready", flush=True)
+    finally:
+        server.stop()
+        for log in sorted((plan.profile / "logs").glob("*.log")):
+            print("Jellyfin log:", log.name, flush=True)
+            print(log.read_text(encoding="utf-8", errors="replace")[-12000:], flush=True)
+    if check_local_server():
+        raise DriveError("Jellyfin endpoint remains active after shutdown")
+    print("Native staging, executable checks and startup/shutdown passed. "
+          "Playback and external-drive database durability remain untested.", flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root", type=Path, required=True)
+    parser.add_argument("--target", required=True,
+                        choices=("windows-x64", "macos-x64", "macos-arm64"))
+    args = parser.parse_args()
+    smoke(args.root, args.target)
+
+
+if __name__ == "__main__":
+    main()
