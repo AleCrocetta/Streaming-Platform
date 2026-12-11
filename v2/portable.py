@@ -137,16 +137,37 @@ def preflight(layout, target, *, min_free_bytes=2 * 1024**3):
         raise DriveError("Unsupported target")
     if read_manifest(layout)["layout_version"] != LAYOUT_VERSION:
         raise DriveError("Unsupported layout version")
-    missing = [
-        component for component in ("Jellyfin", "FFmpeg")
-        if not layout.runtime(target, component).is_dir()
-        or not any(layout.runtime(target, component).iterdir())
-    ]
+    # A nonempty directory is not evidence that a runtime is installed.
+    # A valid receipt means staged, not launched or tested.
+    components = {}
+    for component in ("Jellyfin", "FFmpeg"):
+        folder = layout.runtime(target, component)
+        status = "missing"
+        if folder.is_dir() and folder.resolve().is_relative_to(layout.root.resolve()):
+            if any(folder.iterdir()):
+                status = "unverified"
+                try:
+                    record = json.loads((folder / ".streaming-platform-component.json").read_text(encoding="utf-8"))
+                    if (isinstance(record, dict)
+                            and record.get("component") == component
+                            and record.get("target") == target
+                            and record.get("status") == "staged-not-tested"
+                            and isinstance(record.get("sha256"), str)
+                            and len(record["sha256"]) == 64
+                            and all(ch in "0123456789abcdef" for ch in record["sha256"])):
+                        status = "staged-not-tested"
+                except (OSError, ValueError, UnicodeError):
+                    pass
+        components[component] = status
+    missing = [name for name, state in components.items() if state == "missing"]
     free = shutil.disk_usage(layout.root).free
     warnings = []
     if free < min_free_bytes:
         warnings.append("Low disk space")
     if missing:
         warnings.append("Missing runtime: " + ", ".join(missing))
+    if any(value == "unverified" for value in components.values()):
+        warnings.append("Unverified runtime files present")
     return {"target": target, "free_bytes": free, "missing_components": missing,
-            "warnings": warnings, "runtime_verified": False, "database_storage_verified": False}
+            "components": components, "warnings": warnings,
+            "runtime_verified": False, "database_storage_verified": False}

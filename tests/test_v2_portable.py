@@ -86,5 +86,29 @@ class LayoutTests(unittest.TestCase):
             self.assertFalse(report["database_storage_verified"])
 
 
+    def test_preflight_nonempty_is_not_ready(self):
+        with tempfile.TemporaryDirectory() as td:
+            layout = prepare_drive(td)
+            (layout.runtime("windows-x64", "Jellyfin") / "jellyfin.exe").write_bytes(b"fixture")
+            result = preflight(layout, "windows-x64", min_free_bytes=0)
+            self.assertEqual(result["components"]["Jellyfin"], "unverified")
+            self.assertIn("Unverified runtime files present", result["warnings"])
+            self.assertFalse(result["runtime_verified"])
+
+    def test_preflight_staged_is_not_verified(self):
+        import json
+        with tempfile.TemporaryDirectory() as td:
+            layout = prepare_drive(td)
+            folder = layout.runtime("windows-x64", "FFmpeg")
+            (folder / "ffmpeg.exe").write_bytes(b"fixture")
+            (folder / ".streaming-platform-component.json").write_text(json.dumps({
+                "component": "FFmpeg", "target": "windows-x64",
+                "status": "staged-not-tested", "sha256": "a" * 64
+            }), encoding="utf-8")
+            result = preflight(layout, "windows-x64", min_free_bytes=0)
+            self.assertEqual(result["components"]["FFmpeg"], "staged-not-tested")
+            self.assertFalse(result["runtime_verified"])
+
+
 if __name__ == "__main__":
     unittest.main()
