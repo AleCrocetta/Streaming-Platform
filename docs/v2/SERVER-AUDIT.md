@@ -2,11 +2,11 @@
 
 Version 12.4 portable server archives are listed in `v2/server-candidates.json` for Windows x64, macOS Intel x64, and macOS Apple Silicon ARM64. The filenames and sizes correspond to the official Jellyfin server archive repository.
 
-These are **candidates**, not trusted installation pins. `v2/artifacts.json` intentionally contains only the reviewed FFmpeg packages.
+The candidate list remains separate from the canonical installation manifest. The three JSON/log pairs from [successful audit run 48811347532](https://github.com/AleCrocetta/Streaming-Platform/actions/runs/48811347532) were reviewed against candidate metadata and matching log digests. All six component/target pairs are now pinned in `v2/artifacts.json` for experimental staging.
 
-On changes to the candidate list or audit implementation, GitHub Actions runs `Audit official Jellyfin server archives`. The job downloads each archive over HTTPS directly from the official Amsterdam mirror `ams1.mirror.jellyfin.org`, verifies final origin and exact byte count, checks archive metadata for a Jellyfin server executable, and computes SHA-256. It produces `jellyfin-server-artifacts.review.json` as a build artifact and lists the hashes in the GitHub Actions job summary.
+On changes to the candidate list or audit implementation, GitHub Actions runs `Audit official Jellyfin server archives`. The job downloads each archive over HTTPS directly from the official Amsterdam mirror `ams1.mirror.jellyfin.org`, verifies final origin and exact byte count, checks archive metadata for a Jellyfin server executable, and computes SHA-256. It produces a target-specific `jellyfin-audit-<target>.json` and log as build artifacts and lists the hashes in the GitHub Actions job summary.
 
-Because the server archive SHA is calculated during the audit rather than independently supplied by the publisher, the hash acts as a **reproducibility pin**; it is not an independent digital signature or proof of supply-chain provenance. Before enabling automatic installation, the candidate JSON must be reviewed and copied into the canonical manifest by a deliberate code change. Archive extraction compatibility and real startup still need testing on Windows and macOS.
+Because the server archive SHA is calculated during the audit rather than independently supplied by the publisher, the hash acts as a **reproducibility pin**; it is not an independent digital signature or proof of supply-chain provenance. The initial pins were added by deliberate review; future version changes require the same review. Archive extraction compatibility and real startup still need testing on Windows and macOS.
 
 The audit deliberately never executes downloaded files, never updates the user drive, and never modifies `main`. User tests are not required yet.
 

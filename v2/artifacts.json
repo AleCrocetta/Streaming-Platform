@@ -30,6 +30,36 @@
       "sha256": "d898cc819e7c4e9219d6410ddbdaada0838f14bec6ff89e283639915394cb43f",
       "size": 32904768,
       "format": "tar.xz"
+    },
+    {
+      "component": "Jellyfin",
+      "target": "windows-x64",
+      "version": "12.4",
+      "filename": "jellyfin_12.4-amd64.zip",
+      "url": "https://ams1.mirror.jellyfin.org/main/files/server/windows/latest-stable/amd64/jellyfin_12.4-amd64.zip",
+      "size": 208872165,
+      "format": "zip",
+      "sha256": "d62b5b30390213680fd1fae5484082ae27b2a778cfd40a473ad7b1e4147d75a6"
+    },
+    {
+      "component": "Jellyfin",
+      "target": "macos-x64",
+      "version": "12.4",
+      "filename": "jellyfin_12.4-amd64.tar.xz",
+      "url": "https://ams1.mirror.jellyfin.org/main/files/server/macos/latest-stable/amd64/jellyfin_12.4-amd64.tar.xz",
+      "size": 89876096,
+      "format": "tar.xz",
+      "sha256": "11377ece9296f488a8801b25006724aef0199ff90d84ba1b4f440f76d91c0864"
+    },
+    {
+      "component": "Jellyfin",
+      "target": "macos-arm64",
+      "version": "12.4",
+      "filename": "jellyfin_12.4-arm64.tar.xz",
+      "url": "https://ams1.mirror.jellyfin.org/main/files/server/macos/latest-stable/arm64/jellyfin_12.4-arm64.tar.xz",
+      "size": 85731032,
+      "format": "tar.xz",
+      "sha256": "c107d4e0d85e8ba12924c9114d2a8ad43e9d83540a67923dbef788b93311fe2d"
     }
   ]
 }

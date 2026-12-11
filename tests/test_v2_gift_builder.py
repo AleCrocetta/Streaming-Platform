@@ -32,6 +32,20 @@ class GiftBuilderTests(unittest.TestCase):
             with self.assertRaises(DriveError):
                 load_artifacts(manifest)
 
+    def test_canonical_manifest_has_all_reviewed_components(self):
+        from v2.audit_server import validate_candidates
+        from v2.portable import TARGETS
+        root = Path(__file__).resolve().parents[1] / "v2"
+        entries = load_artifacts(root / "artifacts.json")
+        candidates = validate_candidates(json.loads(
+            (root / "server-candidates.json").read_text(encoding="utf-8")))
+        self.assertEqual(set(entries), {
+            (component, target) for component in ("Jellyfin", "FFmpeg")
+            for target in TARGETS})
+        for target, candidate in candidates.items():
+            entry = entries[("Jellyfin", target)]
+            self.assertEqual({k: v for k, v in entry.items() if k != "sha256"}, candidate)
+
     def test_trusted_origin(self):
         self.assertTrue(trusted_url("https://github.com/test.zip"))
         self.assertFalse(trusted_url("http://github.com/test.zip"))
