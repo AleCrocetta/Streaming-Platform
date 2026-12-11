@@ -44,7 +44,7 @@ def validate_candidates(data):
             raise DriveError("Unknown or duplicate candidate target")
         platform, arch, ext = PLATFORMS[target]
         filename = "jellyfin_" + version + "-" + arch + "." + ext
-        url = (SOURCE_ROOT + platform + "/stable/v" + version + "/" +
+        url = (SOURCE_ROOT + platform + "/latest-stable/" +
                arch + "/" + filename)
         if (entry.get("component") != "Jellyfin"
                 or entry.get("version") != version

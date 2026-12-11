@@ -29,6 +29,11 @@ class ServerAuditTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[1]
         return json.loads((root / "v2" / "server-candidates.json").read_text())
 
+    def test_latest_stable_paths_are_version_named(self):
+        for target, entry in validate_candidates(self.candidates()).items():
+            self.assertIn("/latest-stable/", entry["url"])
+            self.assertIn("jellyfin_12.4-", entry["filename"])
+
     def test_exact_official_candidates(self):
         self.assertEqual(len(validate_candidates(self.candidates())), 3)
 
