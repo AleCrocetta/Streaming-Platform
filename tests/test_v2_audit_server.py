@@ -31,6 +31,7 @@ class ServerAuditTests(unittest.TestCase):
 
     def test_latest_stable_paths_are_version_named(self):
         for target, entry in validate_candidates(self.candidates()).items():
+            self.assertTrue(entry["url"].startswith("https://ams1.mirror.jellyfin.org/main/files/server/"))
             self.assertIn("/latest-stable/", entry["url"])
             self.assertIn("jellyfin_12.4-", entry["filename"])
 
@@ -40,6 +41,12 @@ class ServerAuditTests(unittest.TestCase):
     def test_reject_modified_origin(self):
         entries = self.candidates()
         entries["artifacts"][0]["url"] = "https://example.net/fake.zip"
+        with self.assertRaises(DriveError):
+            validate_candidates(entries)
+
+    def test_reject_unreviewed_mirror(self):
+        entries = self.candidates()
+        entries["artifacts"][0]["url"] = entries["artifacts"][0]["url"].replace("ams1.mirror.jellyfin.org", "other.mirror.jellyfin.org")
         with self.assertRaises(DriveError):
             validate_candidates(entries)
 
@@ -96,7 +103,7 @@ class ServerAuditTests(unittest.TestCase):
             self.assertEqual(result["sha256"], hashlib.sha256(data).hexdigest())
             entry["size"] += 1
             with patch("v2.audit_server.urllib.request.urlopen", side_effect=response):
-                with self.assertRaises(DriveError):
+                with self.assertRaisesRegex(DriveError, "read %d, expected %d" % (len(data), len(data) + 1)):
                     download_and_audit(entry, Path(td) / "wrong-size.zip")
 
     def test_one_failed_audit_does_not_produce_manifest(self):

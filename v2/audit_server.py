@@ -19,7 +19,7 @@ from .gift_builder import (MAX_ARCHIVE_BYTES, MAX_MEMBERS, CHUNK,
                            load_artifacts, safe_member_name, trusted_url)
 from .portable import DriveError, TARGETS
 
-SOURCE_ROOT = "https://repo.jellyfin.org/main/files/server/"
+SOURCE_ROOT = "https://ams1.mirror.jellyfin.org/main/files/server/"
 PLATFORMS = {
     "windows-x64": ("windows", "amd64", "zip"),
     "macos-x64": ("macos", "amd64", "tar.xz"),
@@ -79,7 +79,10 @@ def inspect_archive(archive, fmt, target):
     for name in names:
         while name.startswith("./"):
             name = name[2:]
-        safe_member_name(name)
+        try:
+            safe_member_name(name)
+        except DriveError as exc:
+            raise DriveError("Unsafe archive member %r: %s" % (name, exc)) from exc
         normalized.append(name)
     if not any(PurePosixPath(name).name.lower() == expected for name in normalized):
         raise DriveError("Jellyfin executable missing from candidate archive")
@@ -93,7 +96,9 @@ def download_and_audit(entry, destination):
     request = urllib.request.Request(
         entry["url"], headers={"User-Agent": "StreamingPlatform-ArchiveAudit/2"})
     try:
+        print("Downloading:", entry["url"], flush=True)
         with urllib.request.urlopen(request, timeout=60) as response:
+            print("Response:", response.status, response.geturl(), flush=True)
             if not trusted_url(response.geturl(), redirect=True):
                 raise DriveError("Untrusted download redirect")
             if response.status != 200:
@@ -105,11 +110,12 @@ def download_and_audit(entry, destination):
                         break
                     read += len(chunk)
                     if read > MAX_ARCHIVE_BYTES or read > entry["size"]:
-                        raise DriveError("Candidate download exceeds expected size")
+                        raise DriveError("Candidate download exceeds expected size: read %d, expected %d" % (read, entry["size"]))
                     digest.update(chunk)
                     output.write(chunk)
         if read != entry["size"]:
-            raise DriveError("Candidate download size mismatch")
+            raise DriveError("Candidate download size mismatch: read %d, expected %d" % (read, entry["size"]))
+        print("Downloaded %d bytes; inspecting %s archive" % (read, entry["format"]), flush=True)
         inspect_archive(destination, entry["format"], entry["target"])
     except (OSError, ValueError, tarfile.TarError, zipfile.BadZipFile) as exc:
         if isinstance(exc, DriveError):
