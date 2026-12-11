@@ -73,9 +73,15 @@ def inspect_archive(archive, fmt, target):
         raise DriveError("Unsupported archive format")
     if len(names) == 0 or len(names) > MAX_MEMBERS:
         raise DriveError("Empty or oversized archive listing")
+    # Accept only harmless leading "./" prefixes found in tar archives.
+    # Traversal, absolute paths and backslashes remain forbidden.
+    normalized = []
     for name in names:
+        while name.startswith("./"):
+            name = name[2:]
         safe_member_name(name)
-    if not any(PurePosixPath(name).name.lower() == expected for name in names):
+        normalized.append(name)
+    if not any(PurePosixPath(name).name.lower() == expected for name in normalized):
         raise DriveError("Jellyfin executable missing from candidate archive")
 
 

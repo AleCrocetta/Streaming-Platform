@@ -60,6 +60,23 @@ class ServerAuditTests(unittest.TestCase):
             with self.assertRaises(DriveError):
                 inspect_archive(archive, "zip", "windows-x64")
 
+    def test_tarball_dot_prefix_and_path_escape(self):
+        import tarfile
+        with tempfile.TemporaryDirectory() as td:
+            archive = Path(td) / "sample.tar.xz"
+            with tarfile.open(archive, "w:xz") as tar:
+                info = tarfile.TarInfo("./jellyfin")
+                payload = b"fixture"
+                info.size = len(payload)
+                tar.addfile(info, io.BytesIO(payload))
+            inspect_archive(archive, "tar.xz", "macos-arm64")
+            with tarfile.open(archive, "w:xz") as tar:
+                info = tarfile.TarInfo("./../jellyfin")
+                info.size = 3
+                tar.addfile(info, io.BytesIO(b"bad"))
+            with self.assertRaises(DriveError):
+                inspect_archive(archive, "tar.xz", "macos-arm64")
+
     def test_streamed_hash_verification(self):
         with tempfile.TemporaryDirectory() as td:
             content = io.BytesIO()
