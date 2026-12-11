@@ -21,5 +21,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Run existing and v2 portable unit tests
-        run: python -m unittest discover -s tests -v
+      - name: Run v2 foundation and Gift Builder tests
+        run: python -m unittest discover -s tests -p "test_v2_*.py" -v
+      - name: Run legacy Jellyfin integration tests
+        run: python -m unittest discover -s tests -p "test_jellyfin.py" -v
+      - name: Run legacy catalog HTTP tests
+        run: python -m unittest discover -s tests -p "test_server.py" -v
+      - name: Run legacy updater tests
+        run: python -m unittest discover -s tests -p "test_updater.py" -v
+      - name: Run legacy paths tests
+        run: python -m unittest discover -s tests -p "test_paths.py" -v
