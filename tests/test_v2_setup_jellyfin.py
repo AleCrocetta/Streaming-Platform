@@ -1,13 +1,35 @@
 """Offline tests for the disposable-profile setup API."""
+import io
 import tempfile
 import unittest
 from unittest.mock import Mock
 
 from v2.portable import DriveError, prepare_drive
-from v2.setup_jellyfin import configure_new_profile, expected_libraries
+from v2.setup_jellyfin import LocalJellyfin, configure_new_profile, expected_libraries
 
 
 class SetupTests(unittest.TestCase):
+    def test_modern_authorization_header_carries_token(self):
+        client = LocalJellyfin()
+        client.opener = Mock()
+        response = io.BytesIO(b"[]")
+        client.opener.open.return_value = response
+        client.token = "sample-token"
+        self.assertEqual(client.request("GET", "/Library/VirtualFolders"), [])
+        request = client.opener.open.call_args.args[0]
+        self.assertTrue(request.get_header("Authorization").startswith("MediaBrowser "))
+        self.assertIn('Token="sample-token"', request.get_header("Authorization"))
+        self.assertIsNone(request.get_header("X-emby-token"))
+        self.assertNotIn("sample-token", request.full_url)
+
+    def test_unauthenticated_request_has_no_token(self):
+        client = LocalJellyfin()
+        client.opener = Mock()
+        client.opener.open.return_value = io.BytesIO(b"{}")
+        client.request("GET", "/System/Info/Public")
+        request = client.opener.open.call_args.args[0]
+        self.assertNotIn('Token=', request.get_header("Authorization"))
+
     def test_existing_profile_refused_before_any_mutation(self):
         with tempfile.TemporaryDirectory() as td:
             layout = prepare_drive(td)
@@ -33,6 +55,9 @@ class SetupTests(unittest.TestCase):
             configure_new_profile(client, layout, "test-admin", "test-password-long-enough")
             client.authenticate.assert_called_once_with("test-admin", "test-password-long-enough")
             client.request.assert_any_call("POST", "/Startup/RemoteAccess", {"EnableRemoteAccess": False})
+            client.request.assert_any_call("POST", "/Startup/Configuration", {
+                "ServerName": "Streaming Platform", "UICulture": "it",
+                "MetadataCountryCode": "IT", "PreferredMetadataLanguage": "it"})
             for name, (kind, path) in libraries.items():
                 client.request.assert_any_call(
                     "POST", "/Library/VirtualFolders",

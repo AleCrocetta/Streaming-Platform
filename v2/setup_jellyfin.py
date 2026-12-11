@@ -34,7 +34,9 @@ class LocalJellyfin:
             url += "?" + urllib.parse.urlencode(query)
         headers = {"Accept": "application/json", "Authorization": CLIENT}
         if self.token:
-            headers["X-Emby-Token"] = self.token
+            # Jellyfin 12.4 only accepts legacy token headers when explicitly enabled.
+            # Keep credentials in the canonical Authorization header, never the URL.
+            headers["Authorization"] += ', Token="' + urllib.parse.quote(self.token, safe="") + '"'
         data = None
         if body is not None:
             data = json.dumps(body).encode("utf-8")
@@ -92,7 +94,7 @@ def configure_new_profile(client, layout, username, password):
         raise DriveError("Refusing to configure an existing or unknown profile")
     client.request("GET", "/Startup/FirstUser")
     client.request("POST", "/Startup/Configuration", {
-        "ServerName": "Streaming Platform", "UICulture": "it-IT",
+        "ServerName": "Streaming Platform", "UICulture": "it",
         "MetadataCountryCode": "IT", "PreferredMetadataLanguage": "it",
     })
     client.request("POST", "/Startup/RemoteAccess", {"EnableRemoteAccess": False})
