@@ -1,0 +1,82 @@
+import hashlib
+import io
+import json
+import tarfile
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+from unittest.mock import patch
+
+from v2.gift_builder import RECEIPT, extract_verified, install_artifact, load_artifacts, safe_member_name, trusted_url
+from v2.portable import DriveError, prepare_drive
+
+
+class GiftBuilderTests(unittest.TestCase):
+    def entry(self, digest="a" * 64, size=20):
+        return {"component": "FFmpeg", "target": "windows-x64", "version": "test1",
+                "filename": "sample.zip", "url": "https://github.com/jellyfin/jellyfin-ffmpeg/releases/download/test/sample.zip",
+                "sha256": digest, "size": size, "format": "zip"}
+
+    def test_manifest_validation(self):
+        with tempfile.TemporaryDirectory() as td:
+            manifest = Path(td) / "manifest.json"
+            entry = self.entry()
+            manifest.write_text(json.dumps({"schema": 1, "artifacts": [entry]}))
+            self.assertEqual(len(load_artifacts(manifest)), 1)
+            manifest.write_text(json.dumps({"schema": 1, "artifacts": [entry, entry]}))
+            with self.assertRaises(DriveError):
+                load_artifacts(manifest)
+            entry["sha256"] = ""
+            manifest.write_text(json.dumps({"schema": 1, "artifacts": [entry]}))
+            with self.assertRaises(DriveError):
+                load_artifacts(manifest)
+
+    def test_trusted_origin(self):
+        self.assertTrue(trusted_url("https://github.com/test.zip"))
+        self.assertFalse(trusted_url("http://github.com/test.zip"))
+        self.assertFalse(trusted_url("https://github.com.evil.example/test.zip"))
+
+    def test_reject_traversal(self):
+        for bad in ("../escape", "/absolute", "C:/windows", r"..\windows", "foo/../outside"):
+            with self.subTest(path=bad), self.assertRaises(DriveError):
+                safe_member_name(bad)
+
+    def test_safe_zip_and_unsafe_tar(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            dst = root / "out"
+            dst.mkdir()
+            zip_path = root / "sample.zip"
+            with zipfile.ZipFile(zip_path, "w") as archive:
+                archive.writestr("bin/ffmpeg.exe", b"fixture")
+            extract_verified(zip_path, "zip", dst)
+            self.assertEqual((dst / "bin/ffmpeg.exe").read_bytes(), b"fixture")
+            tar_path = root / "bad.tar.xz"
+            with tarfile.open(tar_path, "w:xz") as archive:
+                link = tarfile.TarInfo("link")
+                link.type = tarfile.SYMTYPE
+                link.linkname = "/etc/passwd"
+                archive.addfile(link)
+            with self.assertRaises(DriveError):
+                extract_verified(tar_path, "tar.xz", root / "out")
+
+    def test_staging_receipt_and_refusal_to_overwrite(self):
+        with tempfile.TemporaryDirectory() as td:
+            layout = prepare_drive(td)
+            output = io.BytesIO()
+            with zipfile.ZipFile(output, "w") as archive:
+                archive.writestr("ffmpeg.exe", b"fake-binary")
+            data = output.getvalue()
+            entry = self.entry(hashlib.sha256(data).hexdigest(), len(data))
+            with patch("v2.gift_builder.download_verified", side_effect=lambda e, path: Path(path).write_bytes(data)):
+                self.assertEqual(install_artifact(layout, entry), "staged-not-tested")
+            dest = layout.runtime("windows-x64", "FFmpeg")
+            self.assertEqual(json.loads((dest / RECEIPT).read_text())["status"], "staged-not-tested")
+            self.assertEqual(install_artifact(layout, entry), "already-staged")
+            with self.assertRaises(DriveError):
+                install_artifact(layout, {**entry, "sha256": "b" * 64})
+
+
+if __name__ == "__main__":
+    unittest.main()

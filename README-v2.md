@@ -15,3 +15,7 @@ The planned Gift Builder will retrieve official Windows/macOS Jellyfin and
 matching Jellyfin-FFmpeg builds, validate the downloads and prepare both
 system-specific runtimes on the external drive. No Sonarr/Radarr/Prowlarr/
 qBittorrent installation is planned for v2.
+
+## Gift Builder (experimental)
+
+See [Gift Builder documentation](docs/v2/GIFT-BUILDER.md). Verified FFmpeg archive staging is available; complete Jellyfin Server staging is not yet available.

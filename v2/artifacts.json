@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "artifacts": [
+    {
+      "component": "FFmpeg",
+      "target": "windows-x64",
+      "version": "8.1.3-2",
+      "filename": "jellyfin-ffmpeg_8.1.3-2_portable_win64-clang-gpl.zip",
+      "url": "https://github.com/jellyfin/jellyfin-ffmpeg/releases/download/v8.1.3-2/jellyfin-ffmpeg_8.1.3-2_portable_win64-clang-gpl.zip",
+      "sha256": "b65dd5011a80b5abec08bd559489cf188217238c8e38b5bf553504c974f5694d",
+      "size": 68466554,
+      "format": "zip"
+    },
+    {
+      "component": "FFmpeg",
+      "target": "macos-x64",
+      "version": "8.1.3-2",
+      "filename": "jellyfin-ffmpeg_8.1.3-2_portable_mac64-gpl.tar.xz",
+      "url": "https://github.com/jellyfin/jellyfin-ffmpeg/releases/download/v8.1.3-2/jellyfin-ffmpeg_8.1.3-2_portable_mac64-gpl.tar.xz",
+      "sha256": "d394180f1155f84857544a48a99869f5741ccc50c5a1f73d2797429a2b326448",
+      "size": 38099916,
+      "format": "tar.xz"
+    },
+    {
+      "component": "FFmpeg",
+      "target": "macos-arm64",
+      "version": "8.1.3-2",
+      "filename": "jellyfin-ffmpeg_8.1.3-2_portable_macarm64-gpl.tar.xz",
+      "url": "https://github.com/jellyfin/jellyfin-ffmpeg/releases/download/v8.1.3-2/jellyfin-ffmpeg_8.1.3-2_portable_macarm64-gpl.tar.xz",
+      "sha256": "d898cc819e7c4e9219d6410ddbdaada0838f14bec6ff89e283639915394cb43f",
+      "size": 32904768,
+      "format": "tar.xz"
+    }
+  ]
+}
