@@ -10,7 +10,7 @@ import urllib.request
 from pathlib import Path
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import server
 
 
@@ -23,7 +23,8 @@ class ServerTests(unittest.TestCase):
             (root / "Movies" / "Sample.Movie.mp4").write_bytes(b"video-bytes")
             (root / "TV-Shows" / "Episode01.webm").write_bytes(b"episode")
             (root / "online.json").write_text("[]", encoding="utf-8")
-            (root / "index.html").write_text('<html lang="en">English site</html>', encoding="utf-8")
+            (root / "scripts").mkdir()
+            (root / "scripts" / "index.html").write_text('<html lang="en">English site</html>', encoding="utf-8")
             with patch.object(server, "ROOT", root):
                 httpd = server.create_server(host="127.0.0.1", port=0)
                 worker = threading.Thread(target=httpd.serve_forever, daemon=True)

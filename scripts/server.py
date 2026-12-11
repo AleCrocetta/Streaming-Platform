@@ -12,7 +12,7 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parent.parent
 PORT = 8765
 MEDIA_DIRS = (("Movies", "Movies"), ("TV-Shows", "TV Shows"))
 VIDEO_EXTS = {".mp4", ".m4v", ".webm", ".mov", ".mkv"}
@@ -97,7 +97,7 @@ class Handler(BaseHTTPRequestHandler):
     def handle_method(self, head):
         path = urllib.parse.urlsplit(self.path).path
         if path in ("/", "/index.html"):
-            self.send_data(200, (ROOT / "index.html").read_bytes(), "text/html; charset=utf-8", head)
+            self.send_data(200, (ROOT / "scripts" / "index.html").read_bytes(), "text/html; charset=utf-8", head)
         elif path == "/api/catalog":
             payload = json.dumps({"items": library() + online()}, ensure_ascii=False).encode("utf-8")
             self.send_data(200, payload, "application/json; charset=utf-8", head)

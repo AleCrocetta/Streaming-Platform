@@ -1,0 +1,9 @@
+_runtime/
+__pycache__/
+*.pyc
+.DS_Store
+*.log
+Movies/*
+!Movies/PLACE-YOUR-VIDEOS-HERE.txt
+TV-Shows/*
+!TV-Shows/PLACE-YOUR-VIDEOS-HERE.txt

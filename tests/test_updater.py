@@ -6,7 +6,7 @@ import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import updater
 
 
@@ -26,12 +26,13 @@ class UpdaterTests(unittest.TestCase):
             (root / 'online.json').write_text('MY ONLINE CONFIG')
             (root / '_runtime').mkdir()
             (root / '_runtime' / 'setup.flag').write_text('yes')
-            (root / 'version.txt').write_text('1')
-            (root / 'launcher.py').write_text('old')
+            (root / 'scripts').mkdir()
+            (root / 'scripts' / 'version.txt').write_text('1')
+            (root / 'scripts' / 'launcher.py').write_text('old')
             with patch.object(updater, 'ROOT', root):
-                updater.install_files({'version.txt': b'2', 'launcher.py': b'new'})
-            self.assertEqual((root / 'version.txt').read_text(), '2')
-            self.assertEqual((root / 'launcher.py').read_text(), 'new')
+                updater.install_files({'scripts/version.txt': b'2', 'scripts/launcher.py': b'new'})
+            self.assertEqual((root / 'scripts' / 'version.txt').read_text(), '2')
+            self.assertEqual((root / 'scripts' / 'launcher.py').read_text(), 'new')
             self.assertEqual((root / 'Movies' / 'my-movie.mp4').read_bytes(), b'VIDEO')
             self.assertEqual((root / 'online.json').read_text(), 'MY ONLINE CONFIG')
             self.assertEqual((root / '_runtime' / 'setup.flag').read_text(), 'yes')
@@ -40,7 +41,7 @@ class UpdaterTests(unittest.TestCase):
         output = io.BytesIO()
         with zipfile.ZipFile(output, 'w') as z:
             for name in updater.REQUIRED_FILES:
-                z.writestr('Streaming-Platform-2/' + name, '2' if name == 'version.txt' else 'file contents')
+                z.writestr('Streaming-Platform-2/' + name, '2' if name == 'scripts/version.txt' else 'file contents')
             z.writestr('Streaming-Platform-2/Movies/my.mkv', 'user file should not be installed')
         payload = updater.source_files_from_zip(output.getvalue(), '2')
         self.assertTrue(updater.REQUIRED_FILES.issubset(payload))

@@ -20,7 +20,7 @@ try:
 except ImportError:
     RICH_CONSOLE = None
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parent.parent
 LOCAL_URL = f"http://127.0.0.1:{PORT}"
 
 
@@ -41,7 +41,7 @@ def choose_mode():
         print("  1) PC - standard browser")
         print("  2) TV via HDMI - fullscreen browser (recommended)")
         print("  3) Smart TV via Wi-Fi/LAN - show server address")
-        print("  0) Esci")
+        print("  0) Exit")
         print("=" * 63)
     while True:
         try:
@@ -161,11 +161,11 @@ def launch_fullscreen(url):
         return None, None
 
 
-def main():
+def main(mode=None):
     if sys.version_info < (3, 9):
         print("Python 3.9 or later is required.")
         return 1
-    mode = choose_mode()
+    mode = mode or choose_mode()
     if mode == "0":
         return 0
 

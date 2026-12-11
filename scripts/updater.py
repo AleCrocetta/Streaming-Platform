@@ -19,17 +19,19 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent
-REPO = "AleCrocetta2604/Streaming-Platform"
+ROOT = Path(__file__).resolve().parent.parent
+REPO = "AleCrocetta/Streaming-Platform"
 API = f"https://api.github.com/repos/{REPO}"
-VERSION_FILE = ROOT / "version.txt"
+VERSION_FILE = ROOT / "scripts" / "version.txt"
 APP_FILES = frozenset({
-    "Start-Windows.bat", "Start-macOS.command", "Start-Linux.sh",
-    "Update-Dependencies-Windows.bat", "Update-Dependencies-macOS.command",
-    "bootstrap.py", "index.html", "launcher.py", "server.py",
-    "requirements.txt", "updater.py", "version.txt", "README.md", "README.txt",
+    "Start-Windows.bat", "Start-macOS.command", "README.md", "README.txt",
+    "scripts/Start-Linux.sh", "scripts/Update-Dependencies-Windows.bat",
+    "scripts/Update-Dependencies-macOS.command", "scripts/bootstrap.py",
+    "scripts/index.html", "scripts/launcher.py", "scripts/server.py",
+    "scripts/welcome.py", "scripts/requirements.txt", "scripts/updater.py",
+    "scripts/version.txt",
 })
-REQUIRED_FILES = {"bootstrap.py", "index.html", "launcher.py", "server.py", "updater.py", "version.txt"}
+REQUIRED_FILES = {"scripts/welcome.py", "scripts/bootstrap.py", "scripts/index.html", "scripts/launcher.py", "scripts/server.py", "scripts/updater.py", "scripts/version.txt"}
 MAX_ARCHIVE_BYTES = 30 * 1024 * 1024
 MAX_TOTAL_BYTES = 60 * 1024 * 1024
 
@@ -88,18 +90,19 @@ def source_files_from_zip(data, tag):
         for item in file_records:
             # GitHub's tag source download has one top-level repo directory.
             parts = item.filename.replace("\\", "/").split("/")
-            if len(parts) != 2 or parts[1] not in APP_FILES:
+            if len(parts) < 2 or "/".join(parts[1:]) not in APP_FILES:
                 continue
             if (item.external_attr >> 16) & 0o170000 == stat.S_IFLNK:
                 raise ValueError("Unexpected symbolic link in the archive")
             if item.file_size > 15 * 1024 * 1024:
                 raise ValueError("File exceeds the allowed size")
-            if parts[1] in names:
+            path_name = "/".join(parts[1:])
+            if path_name in names:
                 raise ValueError("Duplicate file in the archive")
-            names[parts[1]] = archive.read(item)
+            names[path_name] = archive.read(item)
     if not REQUIRED_FILES.issubset(names):
         raise ValueError("The GitHub version is missing required application files")
-    if names["version.txt"].decode("utf-8").strip().lstrip("v") != tag.lstrip("v"):
+    if version_parts(names["scripts/version.txt"].decode("utf-8").strip()) != version_parts(tag):
         raise ValueError("The Git tag does not match the declared version")
     return names
 
@@ -113,15 +116,18 @@ def install_files(files):
         backups = stage / "backup"
         backups.mkdir()
         for name, body in files.items():
+            (stage / name).parent.mkdir(parents=True, exist_ok=True)
             (stage / name).write_bytes(body)
             if (ROOT / name).is_file():
+                (backups / name).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(ROOT / name, backups / name)
         # Save version.txt last so interrupted updates can be retried.
-        names = [name for name in sorted(files) if name != "version.txt"] + ["version.txt"]
+        names = [name for name in sorted(files) if name != "scripts/version.txt"] + ["scripts/version.txt"]
         changed = []
         try:
             for name in names:
                 destination = ROOT / name
+                destination.parent.mkdir(parents=True, exist_ok=True)
                 os.replace(stage / name, destination)
                 changed.append(name)
                 if name.endswith((".sh", ".command")) and os.name != "nt":
@@ -175,7 +181,7 @@ def main():
         return 1
     check_and_install()
     # Important: start freshly from disk, including the newly updated bootstrap.
-    return subprocess.call([sys.executable, str(ROOT / "bootstrap.py"), *sys.argv[1:]], cwd=str(ROOT))
+    return subprocess.call([sys.executable, str(ROOT / "scripts" / "welcome.py"), *sys.argv[1:]], cwd=str(ROOT))
 
 
 if __name__ == "__main__":
