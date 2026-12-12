@@ -13,6 +13,23 @@ ROOT = Path(__file__).resolve().parents[1]
 NAME = "StreamingPlatformV2"
 
 
+def run_frozen_check(binary, arguments, diagnostics, label, timeout):
+    diagnostic = diagnostics / (label + ".log")
+    process_log = diagnostics / (label + "-process.log")
+    print("Running frozen check:", label, flush=True)
+    try:
+        with process_log.open("wb") as stream:
+            subprocess.run([str(binary), *arguments, "--diagnostic-log", str(diagnostic)],
+                           stdout=stream, stderr=subprocess.STDOUT, check=True, timeout=timeout)
+    finally:
+        for path in (diagnostic, process_log):
+            if path.exists():
+                print("Diagnostic:", path.name, flush=True)
+                print(path.read_text(encoding="utf-8", errors="replace")[-20000:], flush=True)
+            else:
+                print("Diagnostic not created:", path.name, flush=True)
+
+
 def build(target):
     if target != target_for():
         raise SystemExit("Build must run on its native target")
@@ -27,6 +44,9 @@ def build(target):
     if not windows:
         command += ["--osx-bundle-identifier", "org.streamingplatform.v2.experimental"]
     work.mkdir(exist_ok=True)
+    diagnostics = work / "diagnostics"
+    diagnostics.mkdir(exist_ok=True)
+    print("Compiling frozen executable for", target, flush=True)
     subprocess.run(command + [str(ROOT / "v2" / "app.py")], cwd=ROOT, check=True)
     package = work / ("Streaming Platform v2 - " + target)
     if package.exists():
@@ -39,10 +59,10 @@ def build(target):
         bundle = package / (NAME + ".app")
         shutil.copytree(dist / bundle.name, bundle, symlinks=True)
         binary = bundle / "Contents" / "MacOS" / NAME
-    subprocess.run([str(binary), "--self-test", target], check=True, timeout=90)
+    run_frozen_check(binary, ["--self-test", target], diagnostics, "self-test", 90)
     # Exercise the actual packaged app, not the Python checkout, against a disposable folder.
     with tempfile.TemporaryDirectory(prefix="sp packaged test ", dir=work) as temporary:
-        subprocess.run([str(binary), "--prepare-test", temporary], check=True, timeout=900)
+        run_frozen_check(binary, ["--prepare-test", temporary], diagnostics, "integration", 900)
     (package / "LEGGIMI.txt").write_text(
         "Streaming Platform v2 - TEST SPERIMENTALE\n"
         "Non usare dati importanti. Crea una cartella di prova vuota sul disco e selezionala.\n"

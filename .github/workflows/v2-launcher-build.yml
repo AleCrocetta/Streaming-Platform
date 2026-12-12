@@ -47,3 +47,11 @@ jobs:
           path: packages-v2/StreamingPlatformV2-${{ matrix.target }}.zip
           if-no-files-found: error
           retention-days: 7
+      - name: Preserve frozen launcher diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v2-launcher-diagnostics-${{ matrix.target }}
+          path: build-v2/diagnostics/
+          if-no-files-found: warn
+          retention-days: 7

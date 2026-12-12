@@ -1,5 +1,7 @@
 """Experimental graphical launcher, packaged separately for each native target."""
 import argparse
+import contextlib
+import traceback
 import plistlib
 import queue
 import secrets
@@ -80,8 +82,11 @@ class Session:
                     raise DriveError("First setup requires matching passwords")
                 configure_new_profile(self.client, layout, username, password)
             ensure_local_network(plan.profile)
-        except Exception:
-            self.stop()
+        except Exception as original:
+            try:
+                self.stop()
+            except Exception as cleanup:
+                raise original from cleanup
             raise
 
     def stop(self):
@@ -218,35 +223,61 @@ class LauncherWindow:
             messagebox.showinfo("Streaming Platform", "Attendi la conclusione dell'operazione.")
 
 
+def run_packaged_check(args):
+    if args.self_test:
+        print("Checking target architecture", flush=True)
+        if target_for() != args.self_test:
+            raise DriveError("Frozen executable architecture mismatch")
+        print("Checking Tcl runtime", flush=True)
+        tk.Tcl().eval("info patchlevel")
+        print("Checking device identifier", flush=True)
+        device_identifier(args.self_test)
+        print("Standalone executable self-test passed", flush=True)
+        return 0
+    root = args.prepare_test.resolve()
+    if not root.is_dir() or any(root.iterdir()):
+        raise DriveError("Packaged integration test requires an empty directory")
+    print("Preparing verified native runtimes", flush=True)
+    prepare_test_folder(root, progress=lambda status: print(status, flush=True))
+    print("Preparing server session", flush=True)
+    session = Session()
+    password = secrets.token_urlsafe(32)
+    try:
+        print("Starting initial session", flush=True)
+        session.start(root, "packaged-ci", password, password)
+        print("Stopping initial session", flush=True)
+        session.stop()
+        print("Restarting configured session", flush=True)
+        session.start(root, "packaged-ci", password, "")
+        print("Stopping restarted session", flush=True)
+        session.stop()
+    except Exception:
+        # Keep the original error in the diagnostic even if cleanup fails.
+        traceback.print_exc()
+        raise
+    finally:
+        if session.server and session.server.process is not None:
+            session.stop()
+    print("Frozen application integration check passed", flush=True)
+    return 0
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--self-test", choices=("windows-x64", "macos-x64", "macos-arm64"))
     parser.add_argument("--prepare-test", type=Path, help=argparse.SUPPRESS)
+    parser.add_argument("--diagnostic-log", type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args()
-    if args.self_test:
-        # A non-GUI test of bundled Tcl, architecture and machine identifier.
-        if target_for() != args.self_test:
-            return 1
-        tk.Tcl().eval("info patchlevel")
-        device_identifier(args.self_test)
-        return 0
-    if args.prepare_test:
-        # CI-only integration check of the actual frozen app, on a fresh directory.
-        root = args.prepare_test.resolve()
-        if not root.is_dir() or any(root.iterdir()):
-            return 1
-        prepare_test_folder(root)
-        session = Session()
-        password = secrets.token_urlsafe(32)
-        try:
-            session.start(root, "packaged-ci", password, password)
-            session.stop()
-            session.start(root, "packaged-ci", password, "")
-            session.stop()
-        finally:
-            if session.server and session.server.process is not None:
-                session.stop()
-        return 0
+    if args.self_test or args.prepare_test:
+        if args.diagnostic_log:
+            with args.diagnostic_log.open("w", encoding="utf-8", buffering=1) as log:
+                with contextlib.redirect_stdout(log), contextlib.redirect_stderr(log):
+                    try:
+                        return run_packaged_check(args)
+                    except Exception:
+                        traceback.print_exc()
+                        return 1
+        return run_packaged_check(args)
     window = tk.Tk()
     LauncherWindow(window)
     window.mainloop()
