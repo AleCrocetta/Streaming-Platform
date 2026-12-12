@@ -11,6 +11,7 @@ from .portable import DriveError, prepare_drive, preflight, target_for
 from .runtime import ManagedServer, check_local_server, create_plan
 from .setup_jellyfin import LocalJellyfin, configure_new_profile, verify_libraries
 from .smoke_playback import test_direct_stream
+from .launcher import ensure_local_network, graceful_shutdown
 
 
 def wait_for_full_startup(server, plan, timeout=120):
@@ -62,6 +63,7 @@ def smoke(root, expected_target):
         subprocess.run([str(matches[0]), "-version"], cwd=matches[0].parent,
                        check=True, timeout=30)
     plan = create_plan(layout, target, "ci-smoke")
+    ensure_local_network(plan.profile)
     print("Launching Jellyfin from", plan.executable, flush=True)
     server = ManagedServer(plan)
     try:
@@ -70,8 +72,12 @@ def smoke(root, expected_target):
         print("Jellyfin core startup and portable FFmpeg confirmed", flush=True)
         username = "smoke-admin"
         password = secrets.token_urlsafe(32)
-        configure_new_profile(LocalJellyfin(), layout, username, password)
+        client = LocalJellyfin()
+        configure_new_profile(client, layout, username, password)
+        ensure_local_network(plan.profile)
         print("Initial setup, administrator login and both libraries confirmed", flush=True)
+        graceful_shutdown(server, client)
+        print("Authenticated shutdown confirmed", flush=True)
     finally:
         server.stop()
         for log in sorted((plan.profile / "logs").glob("*.log")):
@@ -98,6 +104,8 @@ def smoke(root, expected_target):
                 time.sleep(1)
         print("Restart preserved administrator account and both libraries", flush=True)
         test_direct_stream(client, layout, plan)
+        ensure_local_network(plan.profile)
+        graceful_shutdown(server, client)
     finally:
         server.stop()
     if check_local_server():
