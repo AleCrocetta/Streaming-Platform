@@ -6,8 +6,9 @@ on:
     branches:
       - 'redesign/v2'
     paths:
-      - 'v2/app.py'
-      - 'v2/build_launcher.py'
+      - 'v2/**'
+      - 'tests/test_v2_app.py'
+      - 'tests/test_v2_prepare_app.py'
       - '.github/workflows/v2-launcher-build.yml'
 
 permissions:
@@ -26,7 +27,7 @@ jobs:
           - runner: macos-15
             target: macos-arm64
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

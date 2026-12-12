@@ -2,6 +2,7 @@
 import argparse
 import plistlib
 import queue
+import secrets
 import subprocess
 import sys
 import threading
@@ -11,6 +12,7 @@ import webbrowser
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
+from v2.prepare_app import prepare_test_folder
 from v2.launcher import LOCAL_WEB, ensure_local_network, graceful_shutdown, require_free_port
 from v2.portable import DriveError, DriveLayout, preflight, target_for
 from v2.runtime import ManagedServer, create_plan
@@ -52,6 +54,9 @@ class Session:
         self.client = LocalJellyfin()
 
     def start(self, root, username, password, confirmation):
+        if self.server is not None and self.server.process is not None:
+            raise DriveError("Previous server session is still active")
+        self.client = LocalJellyfin()
         target = target_for()
         layout = DriveLayout(Path(root).resolve())
         report = preflight(layout, target)
@@ -99,7 +104,7 @@ class LauncherWindow:
         self.events = queue.Queue()
         self.state = "idle"
         window.title("Streaming Platform v2 - Test")
-        window.geometry("550x420")
+        window.geometry("620x490")
         window.minsize(500, 400)
         window.protocol("WM_DELETE_WINDOW", self.close)
         panel = ttk.Frame(window, padding=20)
@@ -122,6 +127,8 @@ class LauncherWindow:
             self.entries.append(entry)
         self.browse = ttk.Button(panel, text="Scegli cartella", command=self.choose_folder)
         self.browse.pack(anchor="w")
+        self.prepare_button = ttk.Button(panel, text="Prepara cartella (prima volta)", command=self.prepare)
+        self.prepare_button.pack(anchor="w", pady=6)
         controls = ttk.Frame(panel)
         controls.pack(fill="x", pady=12)
         self.start_button = ttk.Button(controls, text="Avvia", command=self.start)
@@ -130,7 +137,7 @@ class LauncherWindow:
         self.open_button.pack(side="left", padx=8)
         self.stop_button = ttk.Button(controls, text="Arresta", command=self.stop, state="disabled")
         self.stop_button.pack(side="left")
-        self.status = tk.StringVar(value="Seleziona una cartella gia preparata con Gift Builder.")
+        self.status = tk.StringVar(value="Scegli una cartella di prova vuota e premi Prepara cartella. Internet richiesto solo per la preparazione.")
         ttk.Label(panel, textvariable=self.status, wraplength=500).pack(anchor="w")
         window.after(100, self.poll)
 
@@ -142,7 +149,7 @@ class LauncherWindow:
     def set_state(self, state, status):
         self.state = state
         self.status.set(status)
-        for widget in self.entries + [self.browse, self.start_button]:
+        for widget in self.entries + [self.browse, self.start_button, self.prepare_button]:
             widget.configure(state="normal" if state == "idle" else "disabled")
         for widget in (self.open_button, self.stop_button):
             widget.configure(state="normal" if state == "running" else "disabled")
@@ -156,6 +163,17 @@ class LauncherWindow:
                 # API errors contain endpoint/status only, not request credentials.
                 self.events.put((operation, str(exc)))
         threading.Thread(target=work, daemon=False).start()
+
+    def prepare(self):
+        root = self.folder.get().strip()
+        if not root:
+            messagebox.showwarning("Cartella mancante", "Scegli una cartella di prova vuota.")
+            return
+        if not messagebox.askyesno("Preparazione", "Scaricare Jellyfin e FFmpeg ufficiali in questa cartella di prova? Non verranno sovrascritti i file esistenti."):
+            return
+        self.set_state("preparing", "Verifica e preparazione della cartella...")
+        self.launch_worker("prepare", prepare_test_folder, root, None,
+                           lambda status: self.events.put(("progress", status)))
 
     def start(self):
         root, user, password, confirm = self.folder.get(), self.user.get().strip(), self.password.get(), self.confirm.get()
@@ -177,9 +195,13 @@ class LauncherWindow:
         except queue.Empty:
             self.window.after(100, self.poll)
             return
-        if error:
+        if operation == "progress":
+            self.status.set(error)
+        elif error:
             self.set_state("idle", "Errore: controllare i log nella cartella Data/Profiles.")
             messagebox.showerror("Streaming Platform", error)
+        elif operation == "prepare":
+            self.set_state("idle", "Preparazione completata. Inserisci le credenziali e premi Avvia.")
         elif operation == "start":
             self.set_state("running", "Jellyfin attivo. Arrestalo prima di espellere il disco.")
             webbrowser.open(LOCAL_WEB)
@@ -199,6 +221,7 @@ class LauncherWindow:
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--self-test", choices=("windows-x64", "macos-x64", "macos-arm64"))
+    parser.add_argument("--prepare-test", type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.self_test:
         # A non-GUI test of bundled Tcl, architecture and machine identifier.
@@ -206,6 +229,23 @@ def main():
             return 1
         tk.Tcl().eval("info patchlevel")
         device_identifier(args.self_test)
+        return 0
+    if args.prepare_test:
+        # CI-only integration check of the actual frozen app, on a fresh directory.
+        root = args.prepare_test.resolve()
+        if not root.is_dir() or any(root.iterdir()):
+            return 1
+        prepare_test_folder(root)
+        session = Session()
+        password = secrets.token_urlsafe(32)
+        try:
+            session.start(root, "packaged-ci", password, password)
+            session.stop()
+            session.start(root, "packaged-ci", password, "")
+            session.stop()
+        finally:
+            if session.server and session.server.process is not None:
+                session.stop()
         return 0
     window = tk.Tk()
     LauncherWindow(window)

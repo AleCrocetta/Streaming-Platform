@@ -3,6 +3,7 @@ import argparse
 import shutil
 import subprocess
 import sys
+import tempfile
 import zipfile
 from pathlib import Path
 
@@ -20,6 +21,7 @@ def build(target):
     windows = target.startswith("windows")
     command = [sys.executable, "-m", "PyInstaller", "--clean", "--noconfirm",
                "--windowed", "--name", NAME, "--paths", str(ROOT),
+               "--add-data", str(ROOT / "v2" / "artifacts.json") + ":v2",
                "--distpath", str(dist), "--workpath", str(work / "work"),
                "--specpath", str(work), "--onefile" if windows else "--onedir"]
     if not windows:
@@ -38,11 +40,15 @@ def build(target):
         shutil.copytree(dist / bundle.name, bundle, symlinks=True)
         binary = bundle / "Contents" / "MacOS" / NAME
     subprocess.run([str(binary), "--self-test", target], check=True, timeout=90)
+    # Exercise the actual packaged app, not the Python checkout, against a disposable folder.
+    with tempfile.TemporaryDirectory(prefix="sp packaged test ", dir=work) as temporary:
+        subprocess.run([str(binary), "--prepare-test", temporary], check=True, timeout=900)
     (package / "LEGGIMI.txt").write_text(
         "Streaming Platform v2 - TEST SPERIMENTALE\n"
-        "Non usare dati importanti. Il launcher richiede una cartella gia preparata "
-        "con Gift Builder e runtime Jellyfin/FFmpeg per questa piattaforma.\n"
-        "Non installa Python e non scarica i runtime da solo.\n"
+        "Non usare dati importanti. Crea una cartella di prova vuota sul disco e selezionala.\n"
+        "Premi Prepara cartella per scaricare e verificare Jellyfin e FFmpeg ufficiali.\n"
+        "Serve Internet durante la preparazione; non serve installare Python.\n"
+        "Poi inserisci nome, password di almeno 16 caratteri e conferma; premi Avvia.\n"
         "Su macOS estrarre su APFS; il bundle contiene link simbolici e non e notarizzato.\n"
         "I profili sono separati per computer. Arrestare Jellyfin prima di espellere il disco.\n",
         encoding="utf-8")
