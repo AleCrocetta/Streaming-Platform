@@ -10,6 +10,7 @@ from .gift_builder import install_artifact, load_artifacts
 from .portable import DriveError, prepare_drive, preflight, target_for
 from .runtime import ManagedServer, check_local_server, create_plan
 from .setup_jellyfin import LocalJellyfin, configure_new_profile, verify_libraries
+from .smoke_playback import test_direct_stream
 
 
 def wait_for_full_startup(server, plan, timeout=120):
@@ -96,12 +97,13 @@ def smoke(root, expected_target):
                     raise
                 time.sleep(1)
         print("Restart preserved administrator account and both libraries", flush=True)
+        test_direct_stream(client, layout, plan)
     finally:
         server.stop()
     if check_local_server():
         raise DriveError("Jellyfin endpoint remains active after restart shutdown")
-    print("Native staging, startup, first-run setup and restart passed. "
-          "Playback and physical external-drive database durability remain untested.", flush=True)
+    print("Native staging, startup, first-run setup, restart and direct stream passed. "
+          "Browser playback, transcoding and physical external-drive durability remain untested.", flush=True)
 
 
 def main():

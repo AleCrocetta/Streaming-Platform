@@ -22,6 +22,20 @@ class SetupTests(unittest.TestCase):
         self.assertIsNone(request.get_header("X-emby-token"))
         self.assertNotIn("sample-token", request.full_url)
 
+    def test_binary_stream_requires_token_and_returns_bytes(self):
+        client = LocalJellyfin()
+        client.opener = Mock()
+        with self.assertRaises(DriveError):
+            client.request("GET", "/Videos/test/stream.mp4", binary=True)
+        client.opener.open.assert_not_called()
+        client.token = "sample-token"
+        client.opener.open.return_value = io.BytesIO(b"\x00\x01video")
+        self.assertEqual(client.request("GET", "/Videos/test/stream.mp4", binary=True),
+                         b"\x00\x01video")
+        request = client.opener.open.call_args.args[0]
+        self.assertEqual(request.get_header("Accept"), "video/mp4")
+        self.assertIn('Token="sample-token"', request.get_header("Authorization"))
+
     def test_unauthenticated_request_has_no_token(self):
         client = LocalJellyfin()
         client.opener = Mock()

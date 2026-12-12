@@ -26,13 +26,15 @@ class LocalJellyfin:
             urllib.request.ProxyHandler({}), NoRedirect())
         self.token = None
 
-    def request(self, method, path, body=None, query=None):
+    def request(self, method, path, body=None, query=None, *, binary=False, timeout=30):
         if not path.startswith("/") or path.startswith("//"):
             raise DriveError("Invalid local Jellyfin API path")
         url = BASE + path
         if query:
             url += "?" + urllib.parse.urlencode(query)
-        headers = {"Accept": "application/json", "Authorization": CLIENT}
+        if binary and not self.token:
+            raise DriveError("Authenticated request required for media stream")
+        headers = {"Accept": "video/mp4" if binary else "application/json", "Authorization": CLIENT}
         if self.token:
             # Jellyfin 12.4 only accepts legacy token headers when explicitly enabled.
             # Keep credentials in the canonical Authorization header, never the URL.
@@ -43,11 +45,12 @@ class LocalJellyfin:
             headers["Content-Type"] = "application/json"
         request = urllib.request.Request(url, data=data, headers=headers, method=method)
         try:
-            with self.opener.open(request, timeout=30) as response:
-                raw = response.read(2_000_001)
-            if len(raw) > 2_000_000:
+            limit = 8_000_000 if binary else 2_000_000
+            with self.opener.open(request, timeout=timeout) as response:
+                raw = response.read(limit + 1)
+            if len(raw) > limit:
                 raise DriveError("Jellyfin API response exceeds limit")
-            return json.loads(raw) if raw else None
+            return raw if binary else (json.loads(raw) if raw else None)
         except urllib.error.HTTPError as exc:
             raise DriveError("%s %s returned HTTP %d" % (method, path, exc.code)) from None
         except (OSError, ValueError):
