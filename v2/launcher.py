@@ -23,14 +23,24 @@ NETWORK_SETTINGS = {
 }
 
 
-def require_free_port():
+def require_free_port(port=8096):
+    """Test whether a TCP listener can bind, without reserving the port.
+
+    POSIX SO_REUSEADDR permits restart with closed connections in TIME_WAIT.
+    listen() still rejects an active overlapping TCP listener. Never use
+    SO_REUSEPORT; on Windows keep exclusive address use instead.
+    The actual server must still handle a race after the probe closes.
+    """
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
         try:
-            if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            if sys.platform == "win32":
                 probe.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
-            probe.bind(("127.0.0.1", 8096))
+            else:
+                probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            probe.bind(("127.0.0.1", port))
+            probe.listen(1)
         except OSError as exc:
-            raise DriveError("Local port 8096 is occupied; stop the other service first") from exc
+            raise DriveError("Cannot listen on local port %d; another service may be using it" % port) from exc
 
 
 def ensure_local_network(profile):

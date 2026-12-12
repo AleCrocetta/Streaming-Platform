@@ -1,3 +1,5 @@
+import socket
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -44,6 +46,42 @@ class LauncherTests(unittest.TestCase):
     @patch("v2.launcher.socket.socket")
     def test_occupied_port_refused(self, socket_factory):
         socket_factory.return_value.__enter__.return_value.bind.side_effect = OSError("busy")
+        with self.assertRaises(DriveError):
+            require_free_port()
+
+    def test_active_listener_refused(self):
+        for host in ("127.0.0.1", "0.0.0.0"):
+            with self.subTest(host=host), socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
+                if sys.platform == "win32":
+                    listener.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+                else:
+                    listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                listener.bind((host, 0))
+                listener.listen(1)
+                with self.assertRaises(DriveError):
+                    require_free_port(listener.getsockname()[1])
+
+    @unittest.skipIf(sys.platform == "win32", "POSIX address reuse semantics")
+    def test_restart_after_active_close(self):
+        # The server closes its accepted connection first, producing TIME_WAIT.
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
+            listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            listener.bind(("127.0.0.1", 0))
+            listener.listen(1)
+            port = listener.getsockname()[1]
+            with socket.create_connection(("127.0.0.1", port), timeout=5) as peer:
+                connection, _ = listener.accept()
+                with connection:
+                    connection.shutdown(socket.SHUT_WR)
+                    self.assertEqual(peer.recv(1), b"")
+                    peer.shutdown(socket.SHUT_WR)
+                    connection.settimeout(5)
+                    self.assertEqual(connection.recv(1), b"")
+        require_free_port(port)
+
+    @patch("v2.launcher.socket.socket")
+    def test_listen_collision_refused(self, socket_factory):
+        socket_factory.return_value.__enter__.return_value.listen.side_effect = OSError("busy")
         with self.assertRaises(DriveError):
             require_free_port()
 

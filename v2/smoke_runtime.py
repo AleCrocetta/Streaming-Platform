@@ -1,7 +1,6 @@
 """Native smoke test for pinned Jellyfin/FFmpeg on a disposable directory."""
 import argparse
 import secrets
-import socket
 import subprocess
 import time
 from pathlib import Path
@@ -11,7 +10,7 @@ from .portable import DriveError, prepare_drive, preflight, target_for
 from .runtime import ManagedServer, check_local_server, create_plan
 from .setup_jellyfin import LocalJellyfin, configure_new_profile, verify_libraries
 from .smoke_playback import test_direct_stream
-from .launcher import ensure_local_network, graceful_shutdown
+from .launcher import ensure_local_network, graceful_shutdown, require_free_port
 
 
 def wait_for_full_startup(server, plan, timeout=120):
@@ -41,11 +40,7 @@ def smoke(root, expected_target):
     if target != expected_target:
         raise DriveError("Unexpected runner architecture: " + target)
     # This is an isolated CI runner, not a recipient machine.
-    with socket.socket() as probe:
-        try:
-            probe.bind(("127.0.0.1", 8096))
-        except OSError as exc:
-            raise DriveError("Smoke test requires free local port 8096") from exc
+    require_free_port()
     layout = prepare_drive(root)
     manifest = load_artifacts(Path(__file__).with_name("artifacts.json"))
     for component in ("Jellyfin", "FFmpeg"):
@@ -87,6 +82,7 @@ def smoke(root, expected_target):
         raise DriveError("Jellyfin endpoint remains active after shutdown")
     # Restart with the same profile to check that setup survives a shutdown.
     try:
+        require_free_port()
         server.start()
         server.wait_ready(timeout=180)
         client = LocalJellyfin()
