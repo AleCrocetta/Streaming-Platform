@@ -1,0 +1,217 @@
+"""Experimental graphical launcher, packaged separately for each native target."""
+import argparse
+import plistlib
+import queue
+import subprocess
+import sys
+import threading
+import tkinter as tk
+import uuid
+import webbrowser
+from pathlib import Path
+from tkinter import filedialog, messagebox, ttk
+
+from v2.launcher import LOCAL_WEB, ensure_local_network, graceful_shutdown, require_free_port
+from v2.portable import DriveError, DriveLayout, preflight, target_for
+from v2.runtime import ManagedServer, create_plan
+from v2.setup_jellyfin import LocalJellyfin, configure_new_profile, verify_libraries
+
+
+def application_folder(executable, target):
+    path = Path(executable).resolve()
+    if target.startswith("macos") and path.parent.name == "MacOS" and path.parent.parent.name == "Contents":
+        bundle = path.parent.parent.parent
+        if bundle.suffix == ".app":
+            return bundle.parent
+    return path.parent
+
+
+def device_identifier(target):
+    # No hardware identifier is transmitted or logged. The layout hashes it.
+    if target == "windows-x64":
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Cryptography",
+                            0, winreg.KEY_READ | winreg.KEY_WOW64_64KEY) as key:
+            value = winreg.QueryValueEx(key, "MachineGuid")[0]
+    elif target.startswith("macos"):
+        raw = subprocess.check_output(
+            ["/usr/sbin/ioreg", "-rd1", "-c", "IOPlatformExpertDevice", "-a"],
+            timeout=10)
+        value = plistlib.loads(raw)[0]["IOPlatformUUID"]
+    else:
+        raise DriveError("Unsupported device")
+    try:
+        return str(uuid.UUID(value))
+    except (ValueError, AttributeError, TypeError) as exc:
+        raise DriveError("Unable to identify this computer reliably") from exc
+
+
+class Session:
+    def __init__(self):
+        self.server = None
+        self.client = LocalJellyfin()
+
+    def start(self, root, username, password, confirmation):
+        target = target_for()
+        layout = DriveLayout(Path(root).resolve())
+        report = preflight(layout, target)
+        if report["warnings"]:
+            raise DriveError("; ".join(report["warnings"]))
+        require_free_port()
+        plan = create_plan(layout, target, device_identifier(target))
+        ensure_local_network(plan.profile)
+        self.server = ManagedServer(plan)
+        try:
+            self.server.start()
+            self.server.wait_ready(timeout=180)
+            info = self.client.request("GET", "/System/Info/Public")
+            if not isinstance(info, dict) or type(info.get("StartupWizardCompleted")) is not bool:
+                raise DriveError("Unknown startup wizard status")
+            if info["StartupWizardCompleted"]:
+                self.client.authenticate(username, password)
+                verify_libraries(self.client, layout)
+            else:
+                if password != confirmation:
+                    raise DriveError("First setup requires matching passwords")
+                configure_new_profile(self.client, layout, username, password)
+            ensure_local_network(plan.profile)
+        except Exception:
+            self.stop()
+            raise
+
+    def stop(self):
+        if self.server is None or self.server.process is None:
+            return
+        if self.server.process.poll() is not None:
+            self.server.stop()
+            raise DriveError("Jellyfin exited unexpectedly; check the profile logs and database")
+        try:
+            graceful_shutdown(self.server, self.client)
+        except (DriveError, OSError) as exc:
+            self.server.stop()
+            raise DriveError("Graceful shutdown not confirmed; forced stop attempted. Check logs and database before ejecting.") from exc
+
+
+class LauncherWindow:
+    def __init__(self, window):
+        self.window = window
+        self.session = Session()
+        self.events = queue.Queue()
+        self.state = "idle"
+        window.title("Streaming Platform v2 - Test")
+        window.geometry("550x420")
+        window.minsize(500, 400)
+        window.protocol("WM_DELETE_WINDOW", self.close)
+        panel = ttk.Frame(window, padding=20)
+        panel.pack(fill="both", expand=True)
+        ttk.Label(panel, text="Streaming Platform", font=("TkDefaultFont", 20, "bold")).pack(anchor="w")
+        ttk.Label(panel, text="Versione sperimentale - solo cartelle di prova").pack(anchor="w", pady=(0, 12))
+        base = application_folder(sys.executable, target_for()) if getattr(sys, "frozen", False) else Path.cwd()
+        self.folder = tk.StringVar(value=str(base))
+        self.user = tk.StringVar()
+        self.password = tk.StringVar()
+        self.confirm = tk.StringVar()
+        self.entries = []
+        for label, var, secret in (("Cartella Streaming Platform", self.folder, False),
+                                   ("Nome amministratore", self.user, False),
+                                   ("Password (almeno 16 caratteri al primo avvio)", self.password, True),
+                                   ("Conferma password (solo primo avvio)", self.confirm, True)):
+            ttk.Label(panel, text=label).pack(anchor="w")
+            entry = ttk.Entry(panel, textvariable=var, show="*" if secret else "")
+            entry.pack(fill="x", pady=(0, 5))
+            self.entries.append(entry)
+        self.browse = ttk.Button(panel, text="Scegli cartella", command=self.choose_folder)
+        self.browse.pack(anchor="w")
+        controls = ttk.Frame(panel)
+        controls.pack(fill="x", pady=12)
+        self.start_button = ttk.Button(controls, text="Avvia", command=self.start)
+        self.start_button.pack(side="left")
+        self.open_button = ttk.Button(controls, text="Apri Jellyfin", command=lambda: webbrowser.open(LOCAL_WEB), state="disabled")
+        self.open_button.pack(side="left", padx=8)
+        self.stop_button = ttk.Button(controls, text="Arresta", command=self.stop, state="disabled")
+        self.stop_button.pack(side="left")
+        self.status = tk.StringVar(value="Seleziona una cartella gia preparata con Gift Builder.")
+        ttk.Label(panel, textvariable=self.status, wraplength=500).pack(anchor="w")
+        window.after(100, self.poll)
+
+    def choose_folder(self):
+        selected = filedialog.askdirectory(initialdir=self.folder.get())
+        if selected:
+            self.folder.set(selected)
+
+    def set_state(self, state, status):
+        self.state = state
+        self.status.set(status)
+        for widget in self.entries + [self.browse, self.start_button]:
+            widget.configure(state="normal" if state == "idle" else "disabled")
+        for widget in (self.open_button, self.stop_button):
+            widget.configure(state="normal" if state == "running" else "disabled")
+
+    def launch_worker(self, operation, fn, *args):
+        def work():
+            try:
+                fn(*args)
+                self.events.put((operation, None))
+            except Exception as exc:
+                # API errors contain endpoint/status only, not request credentials.
+                self.events.put((operation, str(exc)))
+        threading.Thread(target=work, daemon=False).start()
+
+    def start(self):
+        root, user, password, confirm = self.folder.get(), self.user.get().strip(), self.password.get(), self.confirm.get()
+        if not root.strip() or not user or not password:
+            messagebox.showwarning("Dati mancanti", "Inserisci cartella, nome e password.")
+            return
+        self.password.set("")
+        self.confirm.set("")
+        self.set_state("starting", "Avvio e verifica di Jellyfin...")
+        self.launch_worker("start", self.session.start, root, user, password, confirm)
+
+    def stop(self):
+        self.set_state("stopping", "Arresto di Jellyfin in corso...")
+        self.launch_worker("stop", self.session.stop)
+
+    def poll(self):
+        try:
+            operation, error = self.events.get_nowait()
+        except queue.Empty:
+            self.window.after(100, self.poll)
+            return
+        if error:
+            self.set_state("idle", "Errore: controllare i log nella cartella Data/Profiles.")
+            messagebox.showerror("Streaming Platform", error)
+        elif operation == "start":
+            self.set_state("running", "Jellyfin attivo. Arrestalo prima di espellere il disco.")
+            webbrowser.open(LOCAL_WEB)
+        else:
+            self.set_state("idle", "Arresto confermato. Puoi espellere il disco dopo aver chiuso le altre app.")
+        self.window.after(100, self.poll)
+
+    def close(self):
+        if self.state == "running":
+            self.stop()
+        elif self.state == "idle":
+            self.window.destroy()
+        else:
+            messagebox.showinfo("Streaming Platform", "Attendi la conclusione dell'operazione.")
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--self-test", choices=("windows-x64", "macos-x64", "macos-arm64"))
+    args = parser.parse_args()
+    if args.self_test:
+        # A non-GUI test of bundled Tcl, architecture and machine identifier.
+        if target_for() != args.self_test:
+            return 1
+        tk.Tcl().eval("info patchlevel")
+        device_identifier(args.self_test)
+        return 0
+    window = tk.Tk()
+    LauncherWindow(window)
+    window.mainloop()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

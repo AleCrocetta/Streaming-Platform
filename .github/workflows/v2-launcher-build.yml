@@ -1,0 +1,48 @@
+name: V2 experimental launcher packages
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - 'redesign/v2'
+    paths:
+      - 'v2/app.py'
+      - 'v2/build_launcher.py'
+      - '.github/workflows/v2-launcher-build.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-latest
+            target: windows-x64
+          - runner: macos-15-intel
+            target: macos-x64
+          - runner: macos-15
+            target: macos-arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run v2 tests
+        run: python -m unittest discover -s tests -p "test_v2_*.py" -v
+      - name: Check graphical Python support
+        run: python -c "import tkinter; print(tkinter.Tcl().eval('info patchlevel'))"
+      - name: Install pinned packaging tool
+        run: python -m pip install PyInstaller==6.16.0
+      - name: Build and self-test standalone app
+        run: python -m v2.build_launcher --target ${{ matrix.target }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: StreamingPlatformV2-${{ matrix.target }}
+          path: packages-v2/StreamingPlatformV2-${{ matrix.target }}.zip
+          if-no-files-found: error
+          retention-days: 7
