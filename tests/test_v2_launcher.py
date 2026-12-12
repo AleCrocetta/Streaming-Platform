@@ -1,3 +1,4 @@
+import errno
 import socket
 import sys
 import tempfile
@@ -43,9 +44,28 @@ class LauncherTests(unittest.TestCase):
                 ensure_local_network(profile)
             self.assertFalse((profile / "config" / "network.xml").exists())
 
+    @patch("v2.launcher.sys.platform", "darwin")
     @patch("v2.launcher.socket.socket")
-    def test_occupied_port_refused(self, socket_factory):
-        socket_factory.return_value.__enter__.return_value.bind.side_effect = OSError("busy")
+    def test_posix_active_connection_refused(self, socket_factory):
+        probe = socket_factory.return_value.__enter__.return_value
+        probe.connect_ex.return_value = 0
+        with self.assertRaises(DriveError):
+            require_free_port()
+        probe.bind.assert_not_called()
+
+    @patch("v2.launcher.sys.platform", "darwin")
+    @patch("v2.launcher.socket.socket")
+    def test_posix_connection_refused_means_no_listener(self, socket_factory):
+        probe = socket_factory.return_value.__enter__.return_value
+        probe.connect_ex.return_value = errno.ECONNREFUSED
+        require_free_port()
+        probe.bind.assert_not_called()
+
+    @patch("v2.launcher.sys.platform", "darwin")
+    @patch("v2.launcher.socket.socket")
+    def test_posix_unexpected_error_fails_closed(self, socket_factory):
+        probe = socket_factory.return_value.__enter__.return_value
+        probe.connect_ex.return_value = errno.ETIMEDOUT
         with self.assertRaises(DriveError):
             require_free_port()
 
@@ -79,8 +99,9 @@ class LauncherTests(unittest.TestCase):
                     self.assertEqual(connection.recv(1), b"")
         require_free_port(port)
 
+    @unittest.skipUnless(sys.platform == "win32", "Windows exclusive binding")
     @patch("v2.launcher.socket.socket")
-    def test_listen_collision_refused(self, socket_factory):
+    def test_windows_listen_collision_refused(self, socket_factory):
         socket_factory.return_value.__enter__.return_value.listen.side_effect = OSError("busy")
         with self.assertRaises(DriveError):
             require_free_port()

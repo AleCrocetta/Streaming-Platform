@@ -3,6 +3,7 @@
 Not a packaged recipient launcher. Requires Python and an explicit device ID.
 """
 import argparse
+import errno
 import getpass
 import socket
 import subprocess
@@ -24,23 +25,28 @@ NETWORK_SETTINGS = {
 
 
 def require_free_port(port=8096):
-    """Test whether a TCP listener can bind, without reserving the port.
+    """Reject an active loopback service before starting Jellyfin.
 
-    POSIX SO_REUSEADDR permits restart with closed connections in TIME_WAIT.
-    listen() still rejects an active overlapping TCP listener. Never use
-    SO_REUSEPORT; on Windows keep exclusive address use instead.
-    The actual server must still handle a race after the probe closes.
+    On POSIX, a client connection probe avoids treating old TIME_WAIT
+    connections as active listeners. A refused connection is not a guarantee
+    that a subsequent bind will succeed; Jellyfin must bind and start itself.
+    Windows retains the exclusive bind/listen check.
     """
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
         try:
             if sys.platform == "win32":
                 probe.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+                probe.bind(("127.0.0.1", port))
+                probe.listen(1)
             else:
-                probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-            probe.bind(("127.0.0.1", port))
-            probe.listen(1)
+                probe.settimeout(1.0)
+                result = probe.connect_ex(("127.0.0.1", port))
+                if result == 0:
+                    raise DriveError("Local port %d already has a listening service" % port)
+                if result != errno.ECONNREFUSED:
+                    raise DriveError("Cannot verify local port %d (socket error %d)" % (port, result))
         except OSError as exc:
-            raise DriveError("Cannot listen on local port %d; another service may be using it" % port) from exc
+            raise DriveError("Cannot verify local port %d; another service may be using it" % port) from exc
 
 
 def ensure_local_network(profile):
