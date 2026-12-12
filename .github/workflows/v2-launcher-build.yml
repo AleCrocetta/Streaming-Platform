@@ -38,7 +38,7 @@ jobs:
       - name: Check graphical Python support
         run: python -c "import tkinter; print(tkinter.Tcl().eval('info patchlevel'))"
       - name: Install pinned packaging tool
-        run: python -m pip install PyInstaller==6.16.0
+        run: python -m pip install PyInstaller==6.16.0 certifi==2026.11.20
       - name: Build and self-test standalone app
         run: python -m v2.build_launcher --target ${{ matrix.target }}
       - uses: actions/upload-artifact@v4

@@ -12,6 +12,8 @@ import json
 import os
 import re
 import shutil
+import ssl
+import sys
 import stat
 import tarfile
 import tempfile
@@ -79,6 +81,25 @@ def load_artifacts(path):
     return result
 
 
+def download_tls_context():
+    """Frozen apps carry their own public CA roots, independent of host Python.
+
+    Source/developer commands retain the standard Python trust configuration.
+    Never retry with verification disabled or fall back to an insecure context.
+    """
+    if getattr(sys, "frozen", False):
+        try:
+            import certifi
+            context = ssl.create_default_context(cafile=certifi.where())
+        except (ImportError, OSError, ValueError) as exc:
+            raise DriveError("Bundled HTTPS certificate store unavailable; replace the launcher") from exc
+    else:
+        context = ssl.create_default_context()
+    if context.verify_mode != ssl.CERT_REQUIRED or not context.check_hostname:
+        raise DriveError("HTTPS verification is not enabled")
+    return context
+
+
 def download_verified(entry, destination):
     """Stream, enforce known size, and verify digest before extracting anything."""
     if not trusted_url(entry["url"]):
@@ -89,7 +110,7 @@ def download_verified(entry, destination):
     digest = hashlib.sha256()
     read_bytes = 0
     try:
-        with urllib.request.urlopen(request, timeout=30) as response:
+        with urllib.request.urlopen(request, timeout=30, context=download_tls_context()) as response:
             if not trusted_url(response.geturl(), redirect=True):
                 raise DriveError("Download redirected to an untrusted host")
             if getattr(response, "status", 200) != 200:

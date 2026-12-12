@@ -15,6 +15,7 @@ from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
 from v2.prepare_app import prepare_test_folder
+from v2.gift_builder import download_tls_context
 from v2.launcher import LOCAL_WEB, ensure_local_network, graceful_shutdown, require_free_port
 from v2.portable import DriveError, DriveLayout, preflight, target_for
 from v2.runtime import ManagedServer, create_plan
@@ -230,6 +231,10 @@ def run_packaged_check(args):
             raise DriveError("Frozen executable architecture mismatch")
         print("Checking Tcl runtime", flush=True)
         tk.Tcl().eval("info patchlevel")
+        print("Checking bundled HTTPS trust store without relying on system CA files", flush=True)
+        context = download_tls_context()
+        if not context.get_ca_certs():
+            raise DriveError("HTTPS trust store contains no root certificates")
         print("Checking device identifier", flush=True)
         device_identifier(args.self_test)
         print("Standalone executable self-test passed", flush=True)

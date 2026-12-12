@@ -1,5 +1,6 @@
 """Build the experimental v2 app on its native OS, never publish a release."""
 import argparse
+import os
 import shutil
 import subprocess
 import sys
@@ -13,14 +14,14 @@ ROOT = Path(__file__).resolve().parents[1]
 NAME = "StreamingPlatformV2"
 
 
-def run_frozen_check(binary, arguments, diagnostics, label, timeout):
+def run_frozen_check(binary, arguments, diagnostics, label, timeout, *, env=None):
     diagnostic = diagnostics / (label + ".log")
     process_log = diagnostics / (label + "-process.log")
     print("Running frozen check:", label, flush=True)
     try:
         with process_log.open("wb") as stream:
             subprocess.run([str(binary), *arguments, "--diagnostic-log", str(diagnostic)],
-                           stdout=stream, stderr=subprocess.STDOUT, check=True, timeout=timeout)
+                           stdout=stream, stderr=subprocess.STDOUT, check=True, timeout=timeout, env=env)
     finally:
         for path in (diagnostic, process_log):
             if path.exists():
@@ -39,6 +40,7 @@ def build(target):
     command = [sys.executable, "-m", "PyInstaller", "--clean", "--noconfirm",
                "--windowed", "--name", NAME, "--paths", str(ROOT),
                "--add-data", str(ROOT / "v2" / "artifacts.json") + ":v2",
+               "--collect-data", "certifi", "--copy-metadata", "certifi",
                "--distpath", str(dist), "--workpath", str(work / "work"),
                "--specpath", str(work), "--onefile" if windows else "--onedir"]
     if not windows:
@@ -59,7 +61,11 @@ def build(target):
         bundle = package / (NAME + ".app")
         shutil.copytree(dist / bundle.name, bundle, symlinks=True)
         binary = bundle / "Contents" / "MacOS" / NAME
-    run_frozen_check(binary, ["--self-test", target], diagnostics, "self-test", 90)
+    # Reproduce a machine without Python's usual CA files.
+    with tempfile.TemporaryDirectory(prefix="sp no system ca ", dir=work) as ca_dir:
+        env = dict(os.environ, SSL_CERT_FILE=str(Path(ca_dir) / "missing.pem"),
+                   SSL_CERT_DIR=ca_dir)
+        run_frozen_check(binary, ["--self-test", target], diagnostics, "self-test", 90, env=env)
     # Exercise the actual packaged app, not the Python checkout, against a disposable folder.
     with tempfile.TemporaryDirectory(prefix="sp packaged test ", dir=work) as temporary:
         run_frozen_check(binary, ["--prepare-test", temporary], diagnostics, "integration", 900)

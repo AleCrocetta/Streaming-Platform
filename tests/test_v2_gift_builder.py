@@ -1,14 +1,16 @@
 import hashlib
 import io
 import json
+import ssl
+import sys
 import tarfile
 import tempfile
 import unittest
 import zipfile
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
-from v2.gift_builder import RECEIPT, extract_verified, install_artifact, load_artifacts, safe_member_name, trusted_url
+from v2.gift_builder import download_tls_context, download_verified, RECEIPT, extract_verified, install_artifact, load_artifacts, safe_member_name, trusted_url
 from v2.portable import DriveError, prepare_drive
 
 
@@ -17,6 +19,50 @@ class GiftBuilderTests(unittest.TestCase):
         return {"component": "FFmpeg", "target": "windows-x64", "version": "test1",
                 "filename": "sample.zip", "url": "https://github.com/jellyfin/jellyfin-ffmpeg/releases/download/test/sample.zip",
                 "sha256": digest, "size": size, "format": "zip"}
+
+    def test_frozen_tls_uses_explicit_ca_bundle(self):
+        fake_certifi = Mock()
+        fake_certifi.where.return_value = "/bundle/cacert.pem"
+        context = Mock(verify_mode=ssl.CERT_REQUIRED, check_hostname=True)
+        with patch.object(sys, "frozen", True, create=True), patch.dict(
+            sys.modules, {"certifi": fake_certifi}
+        ), patch("v2.gift_builder.ssl.create_default_context", return_value=context) as factory:
+            self.assertIs(download_tls_context(), context)
+            factory.assert_called_once_with(cafile="/bundle/cacert.pem")
+
+    def test_frozen_tls_missing_ca_fails_closed(self):
+        fake_certifi = Mock()
+        fake_certifi.where.return_value = "/missing/cacert.pem"
+        with patch.object(sys, "frozen", True, create=True), patch.dict(
+            sys.modules, {"certifi": fake_certifi}
+        ), patch("v2.gift_builder.ssl.create_default_context", side_effect=FileNotFoundError):
+            with self.assertRaises(DriveError):
+                download_tls_context()
+
+    def test_tls_rejects_disabled_verification(self):
+        context = Mock(verify_mode=ssl.CERT_NONE, check_hostname=False)
+        with patch.object(sys, "frozen", False, create=True), patch(
+            "v2.gift_builder.ssl.create_default_context", return_value=context
+        ):
+            with self.assertRaises(DriveError):
+                download_tls_context()
+
+    def test_download_uses_verified_context(self):
+        data = b"fixture"
+        entry = self.entry(hashlib.sha256(data).hexdigest(), len(data))
+        response = Mock()
+        response.geturl.return_value = entry["url"]
+        response.status = 200
+        response.read.side_effect = [data, b""]
+        context = Mock()
+        with tempfile.TemporaryDirectory() as td, patch(
+            "v2.gift_builder.download_tls_context", return_value=context
+        ), patch("v2.gift_builder.urllib.request.urlopen") as opener:
+            opener.return_value.__enter__.return_value = response
+            destination = Path(td) / "sample.zip"
+            download_verified(entry, destination)
+            self.assertEqual(destination.read_bytes(), data)
+            self.assertIs(opener.call_args.kwargs["context"], context)
 
     def test_manifest_validation(self):
         with tempfile.TemporaryDirectory() as td:
