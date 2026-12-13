@@ -44,7 +44,8 @@ def build(target):
                "--distpath", str(dist), "--workpath", str(work / "work"),
                "--specpath", str(work), "--onefile" if windows else "--onedir"]
     if not windows:
-        command += ["--osx-bundle-identifier", "org.streamingplatform.v2.experimental"]
+        command += ["--osx-bundle-identifier", "org.streamingplatform.v2.experimental",
+                    "--collect-submodules", "truststore", "--copy-metadata", "truststore"]
     work.mkdir(exist_ok=True)
     diagnostics = work / "diagnostics"
     diagnostics.mkdir(exist_ok=True)
@@ -70,7 +71,7 @@ def build(target):
     with tempfile.TemporaryDirectory(prefix="sp packaged test ", dir=work) as temporary:
         run_frozen_check(binary, ["--prepare-test", temporary], diagnostics, "integration", 900)
     (package / "LEGGIMI.txt").write_text(
-        "Streaming Platform v2 - TEST SPERIMENTALE\n"
+        "Streaming Platform v2 - TEST SPERIMENTALE (TLS-native-1)\n"
         "Non usare dati importanti. Crea una cartella di prova vuota sul disco e selezionala.\n"
         "Premi Prepara cartella per scaricare e verificare Jellyfin e FFmpeg ufficiali.\n"
         "Serve Internet durante la preparazione; non serve installare Python.\n"

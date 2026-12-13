@@ -15,7 +15,7 @@ from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
 from v2.prepare_app import prepare_test_folder
-from v2.gift_builder import download_tls_context
+from v2.gift_builder import download_tls_context, tls_backend_name
 from v2.launcher import LOCAL_WEB, ensure_local_network, graceful_shutdown, require_free_port
 from v2.portable import DriveError, DriveLayout, preflight, target_for
 from v2.runtime import ManagedServer, create_plan
@@ -109,14 +109,14 @@ class LauncherWindow:
         self.session = Session()
         self.events = queue.Queue()
         self.state = "idle"
-        window.title("Streaming Platform v2 - Test")
+        window.title("Streaming Platform v2 - Test TLS-native-1")
         window.geometry("620x490")
         window.minsize(500, 400)
         window.protocol("WM_DELETE_WINDOW", self.close)
         panel = ttk.Frame(window, padding=20)
         panel.pack(fill="both", expand=True)
         ttk.Label(panel, text="Streaming Platform", font=("TkDefaultFont", 20, "bold")).pack(anchor="w")
-        ttk.Label(panel, text="Versione sperimentale - solo cartelle di prova").pack(anchor="w", pady=(0, 12))
+        ttk.Label(panel, text="Versione sperimentale TLS-native-1 - solo cartelle di prova").pack(anchor="w", pady=(0, 12))
         base = application_folder(sys.executable, target_for()) if getattr(sys, "frozen", False) else Path.cwd()
         self.folder = tk.StringVar(value=str(base))
         self.user = tk.StringVar()
@@ -231,9 +231,11 @@ def run_packaged_check(args):
             raise DriveError("Frozen executable architecture mismatch")
         print("Checking Tcl runtime", flush=True)
         tk.Tcl().eval("info patchlevel")
-        print("Checking bundled HTTPS trust store without relying on system CA files", flush=True)
+        print("Checking HTTPS backend: " + tls_backend_name(), flush=True)
         context = download_tls_context()
-        if not context.get_ca_certs():
+        # The native truststore context does not expose a CA certificate list.
+        # The subsequent packaged integration performs actual HTTPS validation.
+        if tls_backend_name() != "macOS native trust" and not context.get_ca_certs():
             raise DriveError("HTTPS trust store contains no root certificates")
         print("Checking device identifier", flush=True)
         device_identifier(args.self_test)

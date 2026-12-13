@@ -6,6 +6,7 @@ import sys
 import tarfile
 import tempfile
 import unittest
+import urllib.error
 import zipfile
 from pathlib import Path
 from unittest.mock import Mock, patch
@@ -20,6 +21,7 @@ class GiftBuilderTests(unittest.TestCase):
                 "filename": "sample.zip", "url": "https://github.com/jellyfin/jellyfin-ffmpeg/releases/download/test/sample.zip",
                 "sha256": digest, "size": size, "format": "zip"}
 
+    @patch.object(sys, "platform", "win32")
     def test_frozen_tls_uses_explicit_ca_bundle(self):
         fake_certifi = Mock()
         fake_certifi.where.return_value = "/bundle/cacert.pem"
@@ -30,6 +32,7 @@ class GiftBuilderTests(unittest.TestCase):
             self.assertIs(download_tls_context(), context)
             factory.assert_called_once_with(cafile="/bundle/cacert.pem")
 
+    @patch.object(sys, "platform", "win32")
     def test_frozen_tls_missing_ca_fails_closed(self):
         fake_certifi = Mock()
         fake_certifi.where.return_value = "/missing/cacert.pem"
@@ -38,6 +41,40 @@ class GiftBuilderTests(unittest.TestCase):
         ), patch("v2.gift_builder.ssl.create_default_context", side_effect=FileNotFoundError):
             with self.assertRaises(DriveError):
                 download_tls_context()
+
+    @patch.object(sys, "platform", "darwin")
+    def test_frozen_macos_uses_native_trust(self):
+        native = Mock()
+        context = Mock(verify_mode=ssl.CERT_REQUIRED, check_hostname=True)
+        native.SSLContext.return_value = context
+        with patch.object(sys, "frozen", True, create=True), patch.dict(
+            sys.modules, {"truststore": native}
+        ), patch("v2.gift_builder.ssl.create_default_context") as default:
+            self.assertIs(download_tls_context(), context)
+            native.SSLContext.assert_called_once_with(ssl.PROTOCOL_TLS_CLIENT)
+            default.assert_not_called()
+
+    @patch.object(sys, "platform", "darwin")
+    def test_missing_native_trust_fails_closed(self):
+        with patch.object(sys, "frozen", True, create=True), patch.dict(
+            sys.modules, {"truststore": None}
+        ), patch("v2.gift_builder.ssl.create_default_context") as default:
+            with self.assertRaises(DriveError):
+                download_tls_context()
+            default.assert_not_called()
+
+    def test_tls_failure_identifies_component_origin_and_backend(self):
+        reason = ssl.SSLCertVerificationError("certificate verification failed")
+        reason.verify_message = "unable to get local issuer certificate"
+        with tempfile.TemporaryDirectory() as td, patch(
+            "v2.gift_builder.download_tls_context", return_value=Mock()
+        ), patch("v2.gift_builder.tls_backend_name", return_value="macOS native trust"), patch(
+            "v2.gift_builder.urllib.request.urlopen", side_effect=urllib.error.URLError(reason)
+        ):
+            destination = Path(td) / "sample.zip"
+            with self.assertRaisesRegex(DriveError, r"FFmpeg.*github\.com.*macOS native trust.*unable to get local issuer certificate"):
+                download_verified(self.entry(), destination)
+            self.assertFalse(destination.exists())
 
     def test_tls_rejects_disabled_verification(self):
         context = Mock(verify_mode=ssl.CERT_NONE, check_hostname=False)

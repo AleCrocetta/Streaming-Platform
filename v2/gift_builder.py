@@ -17,6 +17,7 @@ import sys
 import stat
 import tarfile
 import tempfile
+import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
@@ -81,20 +82,33 @@ def load_artifacts(path):
     return result
 
 
-def download_tls_context():
-    """Frozen apps carry their own public CA roots, independent of host Python.
+def tls_backend_name():
+    if not getattr(sys, "frozen", False):
+        return "Python default trust"
+    if sys.platform == "darwin":
+        return "macOS native trust"
+    return "bundled public CA trust"
 
-    Source/developer commands retain the standard Python trust configuration.
-    Never retry with verification disabled or fall back to an insecure context.
+
+def download_tls_context():
+    """Use native macOS certificate evaluation for the frozen Mac launcher.
+
+    This honors macOS trust settings and intermediate-certificate retrieval.
+    Windows retains its tested bundled public CA store. Source commands retain
+    Python defaults. No global SSL injection or insecure retry is allowed.
     """
-    if getattr(sys, "frozen", False):
-        try:
+    backend = tls_backend_name()
+    try:
+        if backend == "macOS native trust":
+            import truststore
+            context = truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        elif backend == "bundled public CA trust":
             import certifi
             context = ssl.create_default_context(cafile=certifi.where())
-        except (ImportError, OSError, ValueError) as exc:
-            raise DriveError("Bundled HTTPS certificate store unavailable; replace the launcher") from exc
-    else:
-        context = ssl.create_default_context()
+        else:
+            context = ssl.create_default_context()
+    except (ImportError, OSError, ValueError) as exc:
+        raise DriveError("Unable to initialize HTTPS trust (" + backend + "): " + str(exc)) from exc
     if context.verify_mode != ssl.CERT_REQUIRED or not context.check_hostname:
         raise DriveError("HTTPS verification is not enabled")
     return context
@@ -129,6 +143,20 @@ def download_verified(entry, destination):
             raise DriveError("Artifact size mismatch")
         if not hmac.compare_digest(digest.hexdigest(), entry["sha256"]):
             raise DriveError("Artifact SHA-256 mismatch; refusing to install")
+    except (urllib.error.URLError, ssl.SSLError) as exc:
+        reason = getattr(exc, "reason", exc)
+        source = urllib.parse.urlsplit(entry["url"]).hostname
+        detail = ("Download failed [" + entry["component"] + " | origin " +
+                  str(source) + " | " + tls_backend_name() + "]: ")
+        if isinstance(reason, ssl.SSLCertVerificationError):
+            raise DriveError(detail + "TLS certificate validation failed: " +
+                             str(reason.verify_message or reason)) from exc
+        # Avoid displaying redirect URLs or proxy credentials in errors.
+        if isinstance(reason, ssl.SSLError):
+            raise DriveError(detail + "TLS connection failed: " + str(reason)) from exc
+        if isinstance(exc, urllib.error.HTTPError):
+            raise DriveError(detail + "HTTP status " + str(exc.code)) from exc
+        raise DriveError(detail + type(reason).__name__) from exc
     except (OSError, ValueError) as exc:
         if isinstance(exc, DriveError):
             raise
