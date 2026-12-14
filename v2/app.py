@@ -20,6 +20,7 @@ from v2.launcher import LOCAL_WEB, ensure_local_network, graceful_shutdown, requ
 from v2.portable import DriveError, DriveLayout, preflight, target_for
 from v2.runtime import ManagedServer, create_plan
 from v2.smoke_playback import test_direct_stream
+from v2.web_customization import prepare_web_plan
 from v2.setup_jellyfin import LocalJellyfin, configure_new_profile, verify_libraries
 
 
@@ -69,6 +70,7 @@ class Session:
         require_free_port()
         plan = create_plan(layout, target, device_identifier(target))
         ensure_local_network(plan.profile)
+        plan = prepare_web_plan(layout, target, plan)
         self.server = ManagedServer(plan)
         try:
             self.server.start()
@@ -118,14 +120,14 @@ class LauncherWindow:
         self.session = Session()
         self.events = queue.Queue()
         self.state = "idle"
-        window.title("Streaming Platform v2 - Test Library-1")
+        window.title("Streaming Platform v2 - Test Web-Library-1")
         window.geometry("620x490")
         window.minsize(500, 400)
         window.protocol("WM_DELETE_WINDOW", self.close)
         panel = ttk.Frame(window, padding=20)
         panel.pack(fill="both", expand=True)
         ttk.Label(panel, text="Streaming Platform", font=("TkDefaultFont", 20, "bold")).pack(anchor="w")
-        ttk.Label(panel, text="Versione sperimentale Library-1 - TLS nativo macOS").pack(anchor="w", pady=(0, 12))
+        ttk.Label(panel, text="Versione sperimentale Web-Library-1 - TLS nativo macOS").pack(anchor="w", pady=(0, 12))
         base = application_folder(sys.executable, target_for()) if getattr(sys, "frozen", False) else Path.cwd()
         self.folder = tk.StringVar(value=str(base))
         self.user = tk.StringVar()
@@ -282,6 +284,15 @@ def run_packaged_check(args):
         session.stop()
         print("Restarting configured session", flush=True)
         session.start(root, "packaged-ci", password, "")
+        print("Checking customized web index and script served by Jellyfin", flush=True)
+        import urllib.request
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        for path, marker in (("index.html", b"sp-library-refresh.js"),
+                             ("sp-library-refresh.js", b"/Library/Refresh"),
+                             ("sp-library-refresh.css", b"#sp-library-refresh")):
+            with opener.open("http://127.0.0.1:8096/web/" + path, timeout=30) as response:
+                if marker not in response.read(2_000_000):
+                    raise DriveError("Customized web asset not served: " + path)
         print("Testing library refresh and indexed video through frozen session", flush=True)
         test_direct_stream(session.client, DriveLayout(root), session.server.plan,
                            refresh=session.refresh_library)
