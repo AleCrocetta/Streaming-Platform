@@ -21,6 +21,7 @@ from v2.portable import DriveError, DriveLayout, preflight, target_for
 from v2.runtime import ManagedServer, create_plan
 from v2.smoke_playback import test_direct_stream
 from v2.web_customization import prepare_web_plan
+from v2.watch_history import export_watch_state
 from v2.setup_jellyfin import LocalJellyfin, configure_new_profile, verify_libraries
 
 
@@ -93,6 +94,11 @@ class Session:
                 raise original from cleanup
             raise
 
+    def export_history(self, root):
+        if self.server is None or self.server.process is None or self.server.process.poll() is not None:
+            raise DriveError("Jellyfin non e in esecuzione.")
+        return export_watch_state(self.client, DriveLayout(Path(root).resolve()))
+
     def refresh_library(self):
         if self.server is None or self.server.process is None or self.server.process.poll() is not None:
             raise DriveError("Jellyfin non e in esecuzione.")
@@ -120,14 +126,14 @@ class LauncherWindow:
         self.session = Session()
         self.events = queue.Queue()
         self.state = "idle"
-        window.title("Streaming Platform v2 - Test Portable-1")
-        window.geometry("620x490")
+        window.title("Streaming Platform v2 - Test Portable-2")
+        window.geometry("650x540")
         window.minsize(500, 400)
         window.protocol("WM_DELETE_WINDOW", self.close)
         panel = ttk.Frame(window, padding=20)
         panel.pack(fill="both", expand=True)
         ttk.Label(panel, text="Streaming Platform", font=("TkDefaultFont", 20, "bold")).pack(anchor="w")
-        ttk.Label(panel, text="Versione sperimentale Portable-1 - TLS nativo macOS").pack(anchor="w", pady=(0, 12))
+        ttk.Label(panel, text="Versione sperimentale Portable-2 - TLS nativo macOS").pack(anchor="w", pady=(0, 12))
         base = application_folder(sys.executable, target_for()) if getattr(sys, "frozen", False) else Path.cwd()
         self.folder = tk.StringVar(value=str(base))
         self.user = tk.StringVar()
@@ -160,6 +166,8 @@ class LauncherWindow:
         self.refresh_button.pack(side="left", padx=(0, 8))
         self.stop_button = ttk.Button(controls, text="Arresta", command=self.stop, state="disabled")
         self.stop_button.pack(side="left")
+        self.history_button = ttk.Button(panel, text="Esporta progressi di visione", command=self.export_history, state="disabled")
+        self.history_button.pack(anchor="w", pady=(0, 8))
         self.status = tk.StringVar(value="Scegli una cartella di prova vuota e premi Prepara cartella. Internet richiesto solo per la preparazione.")
         ttk.Label(panel, textvariable=self.status, wraplength=500).pack(anchor="w")
         window.after(100, self.poll)
@@ -174,7 +182,7 @@ class LauncherWindow:
         self.status.set(status)
         for widget in self.entries + [self.browse, self.start_button, self.prepare_button, self.prepare_all_button]:
             widget.configure(state="normal" if state == "idle" else "disabled")
-        for widget in (self.open_button, self.refresh_button, self.stop_button):
+        for widget in (self.open_button, self.refresh_button, self.stop_button, self.history_button):
             widget.configure(state="normal" if state == "running" else "disabled")
 
     def launch_worker(self, operation, fn, *args):
@@ -216,6 +224,14 @@ class LauncherWindow:
         self.set_state("starting", "Avvio e verifica di Jellyfin...")
         self.launch_worker("start", self.session.start, root, user, password, confirm)
 
+    def export_history(self):
+        if self.state != "running":
+            return
+        if not messagebox.askyesno("Esporta progressi", "Salvare una copia della cronologia dell'amministratore autenticato sul disco? Non vengono esportate password o token. Per ora il ripristino non e disponibile."):
+            return
+        self.set_state("exporting", "Esportazione dei progressi di visione...")
+        self.launch_worker("history", self.session.export_history, self.folder.get())
+
     def refresh_library(self):
         if self.state != "running":
             return
@@ -236,10 +252,10 @@ class LauncherWindow:
             self.status.set(error)
         elif error:
             # A failed scan must not hide the stop control for a managed server.
-            if operation == "refresh":
+            if operation in ("refresh", "history"):
                 managed = self.session.server is not None and self.session.server.process is not None
                 self.set_state("running" if managed else "idle",
-                               "Scansione non avviata. Riprova o arresta Jellyfin." if managed
+                               "Operazione non riuscita. Riprova o arresta Jellyfin." if managed
                                else "Jellyfin non attivo.")
             else:
                 self.set_state("idle", "Errore: controllare i log nella cartella Data/Profiles.")
@@ -251,6 +267,8 @@ class LauncherWindow:
         elif operation == "start":
             self.set_state("running", "Jellyfin attivo. Arrestalo prima di espellere il disco.")
             webbrowser.open(LOCAL_WEB)
+        elif operation == "history":
+            self.set_state("running", "Progressi esportati in Data/Preferences/WatchHistory. Nessun ripristino automatico.")
         elif operation == "refresh":
             self.set_state("running", "Scansione richiesta. Jellyfin aggiornera Film e Serie TV in background; ricarica la pagina dopo la scansione.")
         else:
@@ -317,8 +335,15 @@ def run_packaged_check(args):
                 if marker not in response.read(2_000_000):
                     raise DriveError("Customized web asset not served: " + path)
         print("Testing library refresh and indexed video through frozen session", flush=True)
-        test_direct_stream(session.client, DriveLayout(root), session.server.plan,
-                           refresh=session.refresh_library)
+        item_id = test_direct_stream(session.client, DriveLayout(root), session.server.plan,
+                                     refresh=session.refresh_library)
+        print("Testing read-only portable watch history export", flush=True)
+        session.client.request("POST", "/UserPlayedItems/" + item_id)
+        import json
+        snapshot = json.loads(session.export_history(root).read_text(encoding="utf-8"))
+        if not any(item["played"] and item["path"].endswith("SP Synthetic CI Video.mp4")
+                   for item in snapshot["items"]):
+            raise DriveError("Played synthetic video not found in portable watch snapshot")
         print("Stopping restarted session", flush=True)
         session.stop()
     except Exception:

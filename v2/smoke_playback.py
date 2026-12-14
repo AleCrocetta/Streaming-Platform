@@ -70,3 +70,4 @@ def test_direct_stream(client, layout, plan, *, refresh=None):
                     "-xerror", "-nostdin", "-i", str(output), "-map", "0:v:0",
                     "-map", "0:a:0", "-f", "null", "-"], check=True, timeout=60)
     print("Direct stream bytes matched; video and audio decoded successfully", flush=True)
+    return item_id

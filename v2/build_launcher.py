@@ -77,7 +77,7 @@ def build(target):
             arguments.append("--prepare-all-test")
         run_frozen_check(binary, arguments, diagnostics, "integration", 1200 if target == "macos-arm64" else 900)
     (package / "LEGGIMI.txt").write_text(
-        "Streaming Platform v2 - TEST SPERIMENTALE (Portable-1)\n"
+        "Streaming Platform v2 - TEST SPERIMENTALE (Portable-2)\n"
         "Non usare dati importanti. Crea una cartella di prova vuota sul disco e selezionala.\n"
         "Premi Prepara questo computer per i runtime locali, oppure Prepara Windows e Mac per tutti e tre i sistemi.\n"
         "La preparazione completa richiede almeno 8 GiB liberi; i runtime gia preparati vengono riutilizzati.\n"
@@ -87,6 +87,7 @@ def build(target):
         "Con Jellyfin avviato, premi Aggiorna libreria nella homepage web (amministratore) o nel launcher dopo aver aggiunto video a Media/Movies o Media/TV-Shows.\n"
         "La scansione e asincrona: ricarica Jellyfin Web dopo la scansione.\n"
         "Su macOS estrarre su APFS; il bundle contiene link simbolici e non e notarizzato.\n"
+        "Esporta progressi di visione salva un file JSON locale; il ripristino non e ancora disponibile.\n"
         "I profili sono separati per computer. Arrestare Jellyfin prima di espellere il disco.\n",
         encoding="utf-8")
     output = ROOT / "packages-v2"
