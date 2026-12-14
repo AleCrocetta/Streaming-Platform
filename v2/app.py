@@ -19,6 +19,7 @@ from v2.gift_builder import download_tls_context, tls_backend_name
 from v2.launcher import LOCAL_WEB, ensure_local_network, graceful_shutdown, require_free_port
 from v2.portable import DriveError, DriveLayout, preflight, target_for
 from v2.runtime import ManagedServer, create_plan
+from v2.smoke_playback import test_direct_stream
 from v2.setup_jellyfin import LocalJellyfin, configure_new_profile, verify_libraries
 
 
@@ -90,6 +91,14 @@ class Session:
                 raise original from cleanup
             raise
 
+    def refresh_library(self):
+        if self.server is None or self.server.process is None or self.server.process.poll() is not None:
+            raise DriveError("Jellyfin non e in esecuzione.")
+        if not self.client.token:
+            raise DriveError("Sessione amministratore non autenticata.")
+        # Jellyfin accepts the scan asynchronously; this is not a completion signal.
+        self.client.request("POST", "/Library/Refresh", timeout=30)
+
     def stop(self):
         if self.server is None or self.server.process is None:
             return
@@ -109,14 +118,14 @@ class LauncherWindow:
         self.session = Session()
         self.events = queue.Queue()
         self.state = "idle"
-        window.title("Streaming Platform v2 - Test TLS-native-1")
+        window.title("Streaming Platform v2 - Test Library-1")
         window.geometry("620x490")
         window.minsize(500, 400)
         window.protocol("WM_DELETE_WINDOW", self.close)
         panel = ttk.Frame(window, padding=20)
         panel.pack(fill="both", expand=True)
         ttk.Label(panel, text="Streaming Platform", font=("TkDefaultFont", 20, "bold")).pack(anchor="w")
-        ttk.Label(panel, text="Versione sperimentale TLS-native-1 - solo cartelle di prova").pack(anchor="w", pady=(0, 12))
+        ttk.Label(panel, text="Versione sperimentale Library-1 - TLS nativo macOS").pack(anchor="w", pady=(0, 12))
         base = application_folder(sys.executable, target_for()) if getattr(sys, "frozen", False) else Path.cwd()
         self.folder = tk.StringVar(value=str(base))
         self.user = tk.StringVar()
@@ -141,6 +150,8 @@ class LauncherWindow:
         self.start_button.pack(side="left")
         self.open_button = ttk.Button(controls, text="Apri Jellyfin", command=lambda: webbrowser.open(LOCAL_WEB), state="disabled")
         self.open_button.pack(side="left", padx=8)
+        self.refresh_button = ttk.Button(controls, text="Aggiorna libreria", command=self.refresh_library, state="disabled")
+        self.refresh_button.pack(side="left", padx=(0, 8))
         self.stop_button = ttk.Button(controls, text="Arresta", command=self.stop, state="disabled")
         self.stop_button.pack(side="left")
         self.status = tk.StringVar(value="Scegli una cartella di prova vuota e premi Prepara cartella. Internet richiesto solo per la preparazione.")
@@ -157,7 +168,7 @@ class LauncherWindow:
         self.status.set(status)
         for widget in self.entries + [self.browse, self.start_button, self.prepare_button]:
             widget.configure(state="normal" if state == "idle" else "disabled")
-        for widget in (self.open_button, self.stop_button):
+        for widget in (self.open_button, self.refresh_button, self.stop_button):
             widget.configure(state="normal" if state == "running" else "disabled")
 
     def launch_worker(self, operation, fn, *args):
@@ -191,6 +202,12 @@ class LauncherWindow:
         self.set_state("starting", "Avvio e verifica di Jellyfin...")
         self.launch_worker("start", self.session.start, root, user, password, confirm)
 
+    def refresh_library(self):
+        if self.state != "running":
+            return
+        self.set_state("refreshing", "Richiesta di scansione delle librerie Film e Serie TV...")
+        self.launch_worker("refresh", self.session.refresh_library)
+
     def stop(self):
         self.set_state("stopping", "Arresto di Jellyfin in corso...")
         self.launch_worker("stop", self.session.stop)
@@ -204,13 +221,22 @@ class LauncherWindow:
         if operation == "progress":
             self.status.set(error)
         elif error:
-            self.set_state("idle", "Errore: controllare i log nella cartella Data/Profiles.")
+            # A failed scan must not hide the stop control for a managed server.
+            if operation == "refresh":
+                managed = self.session.server is not None and self.session.server.process is not None
+                self.set_state("running" if managed else "idle",
+                               "Scansione non avviata. Riprova o arresta Jellyfin." if managed
+                               else "Jellyfin non attivo.")
+            else:
+                self.set_state("idle", "Errore: controllare i log nella cartella Data/Profiles.")
             messagebox.showerror("Streaming Platform", error)
         elif operation == "prepare":
             self.set_state("idle", "Preparazione completata. Inserisci le credenziali e premi Avvia.")
         elif operation == "start":
             self.set_state("running", "Jellyfin attivo. Arrestalo prima di espellere il disco.")
             webbrowser.open(LOCAL_WEB)
+        elif operation == "refresh":
+            self.set_state("running", "Scansione richiesta. Jellyfin aggiornera Film e Serie TV in background; ricarica la pagina dopo la scansione.")
         else:
             self.set_state("idle", "Arresto confermato. Puoi espellere il disco dopo aver chiuso le altre app.")
         self.window.after(100, self.poll)
@@ -256,6 +282,9 @@ def run_packaged_check(args):
         session.stop()
         print("Restarting configured session", flush=True)
         session.start(root, "packaged-ci", password, "")
+        print("Testing library refresh and indexed video through frozen session", flush=True)
+        test_direct_stream(session.client, DriveLayout(root), session.server.plan,
+                           refresh=session.refresh_library)
         print("Stopping restarted session", flush=True)
         session.stop()
     except Exception:

@@ -24,7 +24,7 @@ def match_movie(result, expected):
         raise DriveError("Invalid movie identifier") from exc
 
 
-def test_direct_stream(client, layout, plan):
+def test_direct_stream(client, layout, plan, *, refresh=None):
     movie_dir = layout.media("Movies") / "SP Synthetic CI Video"
     movie_dir.mkdir()
     movie = movie_dir / "SP Synthetic CI Video.mp4"
@@ -43,7 +43,10 @@ def test_direct_stream(client, layout, plan):
         '<?xml version="1.0" encoding="UTF-8"?><movie><title>SP Synthetic CI Video</title></movie>',
         encoding="utf-8")
     print("Synthetic video created; requesting library scan", flush=True)
-    client.request("POST", "/Library/Refresh", timeout=180)
+    if refresh is None:
+        client.request("POST", "/Library/Refresh", timeout=180)
+    else:
+        refresh()
     deadline = time.monotonic() + 180
     item_id = None
     while time.monotonic() < deadline:

@@ -71,11 +71,13 @@ def build(target):
     with tempfile.TemporaryDirectory(prefix="sp packaged test ", dir=work) as temporary:
         run_frozen_check(binary, ["--prepare-test", temporary], diagnostics, "integration", 900)
     (package / "LEGGIMI.txt").write_text(
-        "Streaming Platform v2 - TEST SPERIMENTALE (TLS-native-1)\n"
+        "Streaming Platform v2 - TEST SPERIMENTALE (Library-1)\n"
         "Non usare dati importanti. Crea una cartella di prova vuota sul disco e selezionala.\n"
         "Premi Prepara cartella per scaricare e verificare Jellyfin e FFmpeg ufficiali.\n"
         "Serve Internet durante la preparazione; non serve installare Python.\n"
         "Poi inserisci nome, password di almeno 16 caratteri e conferma; premi Avvia.\n"
+        "Con Jellyfin avviato, premi Aggiorna libreria dopo aver aggiunto video a Media/Movies o Media/TV-Shows.\n"
+        "La scansione e asincrona: ricarica Jellyfin Web dopo la scansione.\n"
         "Su macOS estrarre su APFS; il bundle contiene link simbolici e non e notarizzato.\n"
         "I profili sono separati per computer. Arrestare Jellyfin prima di espellere il disco.\n",
         encoding="utf-8")
