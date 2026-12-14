@@ -70,11 +70,18 @@ def build(target):
         run_frozen_check(binary, ["--self-test", target], diagnostics, "self-test", 90, env=env)
     # Exercise the actual packaged app, not the Python checkout, against a disposable folder.
     with tempfile.TemporaryDirectory(prefix="sp packaged test ", dir=work) as temporary:
-        run_frozen_check(binary, ["--prepare-test", temporary], diagnostics, "integration", 900)
+        arguments = ["--prepare-test", temporary]
+        # Exercise all-target staging from a Mac once per packaging matrix;
+        # Windows and Intel continue testing their native lifecycle.
+        if target == "macos-arm64":
+            arguments.append("--prepare-all-test")
+        run_frozen_check(binary, arguments, diagnostics, "integration", 1200 if target == "macos-arm64" else 900)
     (package / "LEGGIMI.txt").write_text(
-        "Streaming Platform v2 - TEST SPERIMENTALE (Web-Library-1)\n"
+        "Streaming Platform v2 - TEST SPERIMENTALE (Portable-1)\n"
         "Non usare dati importanti. Crea una cartella di prova vuota sul disco e selezionala.\n"
-        "Premi Prepara cartella per scaricare e verificare Jellyfin e FFmpeg ufficiali.\n"
+        "Premi Prepara questo computer per i runtime locali, oppure Prepara Windows e Mac per tutti e tre i sistemi.\n"
+        "La preparazione completa richiede almeno 8 GiB liberi; i runtime gia preparati vengono riutilizzati.\n"
+        "Ogni computer richiede il proprio launcher; i profili restano separati.\n"
         "Serve Internet durante la preparazione; non serve installare Python.\n"
         "Poi inserisci nome, password di almeno 16 caratteri e conferma; premi Avvia.\n"
         "Con Jellyfin avviato, premi Aggiorna libreria nella homepage web (amministratore) o nel launcher dopo aver aggiunto video a Media/Movies o Media/TV-Shows.\n"

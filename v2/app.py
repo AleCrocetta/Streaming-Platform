@@ -120,14 +120,14 @@ class LauncherWindow:
         self.session = Session()
         self.events = queue.Queue()
         self.state = "idle"
-        window.title("Streaming Platform v2 - Test Web-Library-1")
+        window.title("Streaming Platform v2 - Test Portable-1")
         window.geometry("620x490")
         window.minsize(500, 400)
         window.protocol("WM_DELETE_WINDOW", self.close)
         panel = ttk.Frame(window, padding=20)
         panel.pack(fill="both", expand=True)
         ttk.Label(panel, text="Streaming Platform", font=("TkDefaultFont", 20, "bold")).pack(anchor="w")
-        ttk.Label(panel, text="Versione sperimentale Web-Library-1 - TLS nativo macOS").pack(anchor="w", pady=(0, 12))
+        ttk.Label(panel, text="Versione sperimentale Portable-1 - TLS nativo macOS").pack(anchor="w", pady=(0, 12))
         base = application_folder(sys.executable, target_for()) if getattr(sys, "frozen", False) else Path.cwd()
         self.folder = tk.StringVar(value=str(base))
         self.user = tk.StringVar()
@@ -144,8 +144,12 @@ class LauncherWindow:
             self.entries.append(entry)
         self.browse = ttk.Button(panel, text="Scegli cartella", command=self.choose_folder)
         self.browse.pack(anchor="w")
-        self.prepare_button = ttk.Button(panel, text="Prepara cartella (prima volta)", command=self.prepare)
-        self.prepare_button.pack(anchor="w", pady=6)
+        preparation = ttk.Frame(panel)
+        preparation.pack(fill="x", pady=6)
+        self.prepare_button = ttk.Button(preparation, text="Prepara questo computer", command=self.prepare)
+        self.prepare_button.pack(side="left")
+        self.prepare_all_button = ttk.Button(preparation, text="Prepara Windows e Mac", command=lambda: self.prepare("all"))
+        self.prepare_all_button.pack(side="left", padx=8)
         controls = ttk.Frame(panel)
         controls.pack(fill="x", pady=12)
         self.start_button = ttk.Button(controls, text="Avvia", command=self.start)
@@ -168,7 +172,7 @@ class LauncherWindow:
     def set_state(self, state, status):
         self.state = state
         self.status.set(status)
-        for widget in self.entries + [self.browse, self.start_button, self.prepare_button]:
+        for widget in self.entries + [self.browse, self.start_button, self.prepare_button, self.prepare_all_button]:
             widget.configure(state="normal" if state == "idle" else "disabled")
         for widget in (self.open_button, self.refresh_button, self.stop_button):
             widget.configure(state="normal" if state == "running" else "disabled")
@@ -183,15 +187,23 @@ class LauncherWindow:
                 self.events.put((operation, str(exc)))
         threading.Thread(target=work, daemon=False).start()
 
-    def prepare(self):
+    def prepare(self, target=None):
+        if self.state != "idle":
+            return
         root = self.folder.get().strip()
         if not root:
             messagebox.showwarning("Cartella mancante", "Scegli una cartella di prova vuota.")
             return
-        if not messagebox.askyesno("Preparazione", "Scaricare Jellyfin e FFmpeg ufficiali in questa cartella di prova? Non verranno sovrascritti i file esistenti."):
+        question = ("Preparare Windows x64, Mac Intel e Mac Apple Silicon? "
+                    "Servono Internet e almeno 8 GiB liberi. I componenti gia preparati "
+                    "saranno riutilizzati. Film e profili non verranno sostituiti."
+                    if target == "all" else
+                    "Scaricare Jellyfin e FFmpeg per questo computer? Non verranno sovrascritti i file esistenti.")
+        if not messagebox.askyesno("Preparazione", question):
             return
         self.set_state("preparing", "Verifica e preparazione della cartella...")
-        self.launch_worker("prepare", prepare_test_folder, root, None,
+        self.launch_worker("prepare-all" if target == "all" else "prepare",
+                           prepare_test_folder, root, target,
                            lambda status: self.events.put(("progress", status)))
 
     def start(self):
@@ -232,6 +244,8 @@ class LauncherWindow:
             else:
                 self.set_state("idle", "Errore: controllare i log nella cartella Data/Profiles.")
             messagebox.showerror("Streaming Platform", error)
+        elif operation == "prepare-all":
+            self.set_state("idle", "Componenti Windows e Mac preparati. Avvia con il launcher del computer; i profili restano separati.")
         elif operation == "prepare":
             self.set_state("idle", "Preparazione completata. Inserisci le credenziali e premi Avvia.")
         elif operation == "start":
@@ -272,8 +286,17 @@ def run_packaged_check(args):
     root = args.prepare_test.resolve()
     if not root.is_dir() or any(root.iterdir()):
         raise DriveError("Packaged integration test requires an empty directory")
-    print("Preparing verified native runtimes", flush=True)
-    prepare_test_folder(root, progress=lambda status: print(status, flush=True))
+    print("Preparing verified runtimes", flush=True)
+    prepare_test_folder(root, target="all" if args.prepare_all_test else None,
+                        progress=lambda status: print(status, flush=True))
+    if args.prepare_all_test:
+        from v2.portable import TARGETS
+        layout = DriveLayout(root)
+        for system in TARGETS:
+            report = preflight(layout, system)
+            if set(report["components"].values()) != {"staged-not-tested"} or report["warnings"]:
+                raise DriveError("Cross-platform staging not confirmed: " + system)
+        print("All six pinned components staged; only the native runtime will execute", flush=True)
     print("Preparing server session", flush=True)
     session = Session()
     password = secrets.token_urlsafe(32)
@@ -313,8 +336,11 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--self-test", choices=("windows-x64", "macos-x64", "macos-arm64"))
     parser.add_argument("--prepare-test", type=Path, help=argparse.SUPPRESS)
+    parser.add_argument("--prepare-all-test", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--diagnostic-log", type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args()
+    if args.prepare_all_test and not args.prepare_test:
+        parser.error("--prepare-all-test requires --prepare-test")
     if args.self_test or args.prepare_test:
         if args.diagnostic_log:
             with args.diagnostic_log.open("w", encoding="utf-8", buffering=1) as log:
